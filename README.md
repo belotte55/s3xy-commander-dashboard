@@ -87,7 +87,7 @@ The app is young. Please read this before relying on it:
    ```
 2. Open `TableauDeBord.xcodeproj` in Xcode.
 3. To run on an iPhone, choose your team under **Signing & Capabilities** and change the bundle identifier.
-4. Run the app, then pick **Simulation** or your car (**Ma voiture**).
+4. Run the app, then tap **Essayer la simulation** (try the simulation) or **Connecter ma voiture** (connect my car).
 
 For sideloading, `./creer-ipa.sh` builds an unsigned `.ipa`.
 
