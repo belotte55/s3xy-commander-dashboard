@@ -108,6 +108,10 @@ Run the unit tests with:
 cd Moteur && swift test
 ```
 
+## License
+
+Released under the [MIT license](LICENSE). The bundled S3XYCommander library keeps its own copyright notice.
+
 ## Credits
 
 The Bluetooth work builds on [S3XYCommander](https://github.com/niklaswa/S3XYCommander) by Niklas, under the [MIT license](Moteur/Sources/S3XYCommander/LICENSE). Tesla, S3XY and Enhauto are trademarks of their respective owners.
