@@ -35,13 +35,18 @@ public struct NextTurn: Equatable, Sendable {
     /// Barres restantes, comme avant une sortie d'autoroute : 3 à 300 m, 2 à 200 m, 1 à 100 m.
     public var bars: Int { distance < 15 ? 0 : min(3, Int((distance / 100).rounded(.up))) }
 
-    public var distanceText: String {
+    /// Arrondie pour se lire d'un coup d'œil ; 0 m une fois au croisement.
+    public var figure: (value: String, unit: String) {
         switch distance {
-        case ..<15: return "Maintenant"
-        case ..<300: return "\(Int((distance / 10).rounded()) * 10) m"
-        case ..<975: return "\(Int((distance / 50).rounded()) * 50) m"
-        default: return "\(Reading.number(distance / 1000, 1)) km"
+        case ..<15: return ("0", "m")
+        case ..<300: return ("\(Int((distance / 10).rounded()) * 10)", "m")
+        case ..<975: return ("\(Int((distance / 50).rounded()) * 50)", "m")
+        default: return (Reading.number(distance / 1000, 1), "km")
         }
+    }
+
+    public var distanceText: String {
+        distance < 15 ? "Maintenant" : "\(figure.value) \(figure.unit)"
     }
 }
 

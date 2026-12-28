@@ -76,13 +76,18 @@ struct EditPanel: View, Equatable {
         case .bento: bentoMenu
         default: freeMenu(model.face.style)
         }
+        if isFace {
+            Divider()
+            Toggle("Animation d'aide à la conduite", isOn: Binding(get: { model.face.showsAssist }, set: { new in model.edit { $0.showsAssist = new } }))
+                .menuActionDismissBehavior(.disabled)
+        }
     }
 
     @ViewBuilder private func freeMenu(_ style: FaceStyle) -> some View {
         option("Nombre d'infos", style.counts, { $0 == 0 ? "Aucune" : "\($0) infos" }, get: { $0.textCount }) { $0.options.count = $1 }
         choice("Contenu du centre", CenterItem.allCases, \.title, \.center) { $0.center = $1 }
         choice("Taille de la vitesse", Bento.SpeedSize.allCases, \.title, \.options.speed) { $0.options.speed = $1 }
-        if style == .poster || style == .duo {
+        if style == .poster || style == .duo || style == .city {
             choice("Place de la vitesse", StyleOptions.Place.allCases, \.title, \.options.place) { $0.options.place = $1 }
         }
         if style == .duo {
@@ -92,7 +97,15 @@ struct EditPanel: View, Equatable {
                 toggle("Orange ou rouge en excès", \.reacts)
             }
         }
-        if style == .ribbon {
+        if style == .city {
+            Menu("Navigation") {
+                toggle("Tracé de la route", \.showsPath)
+                choice("Route visible", StyleOptions.Reach.allCases, \.title, \.options.reach) { $0.options.reach = $1 }
+                choice("Fond du tracé", TileStyle.allCases, \.title, \.tiles) { $0.tiles = $1 }
+                option("Manœuvres suivantes", StyleOptions.followings, { $0 == 0 ? "Aucune" : "\($0)" }, get: { $0.options.following }) { $0.options.following = $1 }
+                toggle("Rue actuelle", \.showsRoad)
+            }
+        } else if style == .ribbon {
             Menu("Ruban") {
                 choice("Étendue", StyleOptions.Span.allCases, \.title, \.options.span) { $0.options.span = $1 }
                 toggle("Zones orange et rouge", \.showsZones)

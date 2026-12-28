@@ -492,7 +492,7 @@ final class DashCoreTests: XCTestCase {
         for style in FaceStyle.allCases where style.isFree { for count in style.counts { for place in StyleOptions.Place.allCases { for ring in RingItem.allCases {
             var f = Face.daily; f.style = style; f.options.count = count; f.options.place = place; f.ring = ring
             XCTAssertEqual(f.textCount, count)
-            let l = StyleLayout(f), rects = l.cells + [l.center]
+            let l = StyleLayout(f), rects = l.cells + [l.center] + [l.guide, l.map].compactMap { $0 }
             XCTAssertEqual(l.cells.count, count)
             for (i, r) in rects.enumerated() {
                 XCTAssertTrue(screen.contains(r), "\(style) \(count) \(r)")
@@ -670,6 +670,30 @@ final class DashCoreTests: XCTestCase {
         XCTAssertEqual(Complication.chargeEnd.title(s), "95 % à")
     }
 
+    func testAssist() throws {
+        var c = DashConfig(), s = CarState()
+        s.gear = "D"; s.autopilot = 3
+        XCTAssertEqual(c.assist(s), .auto)
+        s.autopilot = 2; XCTAssertNil(c.assist(s))
+        c.setCode(2, .cruise, true); XCTAssertEqual(c.assist(s), .cruise)
+        // Un code change de camp, il n'est jamais dans les deux.
+        c.setCode(2, .auto, true); XCTAssertEqual(c.assist(s), .auto); XCTAssertEqual(c.cruiseCodes, [])
+        c.setCode(2, .cruise, false); XCTAssertEqual(c.assist(s), .auto)
+        c.setCode(2, .auto, false); XCTAssertNil(c.assist(s))
+        s.autopilot = 3; s.gear = "P"; XCTAssertNil(c.assist(s))
+        c.setCode(6, .cruise, true); c.cruiseEffect[.lane] = true; c.cruiseEffect[.road] = true; c.cruiseEffect.flames = .large
+        XCTAssertEqual(c.cruiseEffect.shapes, [.contour, .road, .lane])
+        c.cruiseEffect[.contour] = false; XCTAssertFalse(c.cruiseEffect[.contour]); XCTAssertTrue(c.cruiseEffect[.lane])
+        c.autoEffect.colorsDigits = false; c.autoEffect.isDashed = true; c.assistWarns = false
+        c.parked.showsAssist = false
+        XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)), c)
+        XCTAssertEqual(try JSONDecoder().decode(AssistEffect.self, from: Data("{}".utf8)), AssistEffect([.contour], .blue))
+        let e = AssistEffect([.contour], .blue)
+        XCTAssertFalse(e.touchesDigits); XCTAssertFalse(e.isEmpty); XCTAssertTrue(AssistEffect([], .blue).isEmpty)
+        XCTAssertTrue(AssistEffect([], .rainbow, flames: .small).touchesDigits)
+        XCTAssertLessThan(e.rate(speed: 30), e.rate(speed: 110)); XCTAssertGreaterThan(e.rate(speed: 0), 0)
+    }
+
     /// Garde-fou : aucune fonction d'action ne doit revenir dans la bibliothèque embarquée.
     func testLibraryStaysReadOnly() throws {
         let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -775,6 +799,55 @@ final class DashCoreTests: XCTestCase {
         _ = at(900, 1300)
         XCTAssertGreaterThan(guide.deviation, 300)
         XCTAssertNil(RouteGuide([]))
+    }
+
+    func testRouteAhead() {
+        let guide = sampleRoute(), a = guide.ahead(at: 600)
+        XCTAssertEqual(a.turns.map(\.maneuver), [.right, .roundabout, .arrive])
+        XCTAssertEqual(a.turns[1].distance - a.turns[0].distance, 500, accuracy: 2)
+        XCTAssertEqual(a.road, "N 12"); XCTAssertEqual(guide.ahead(at: 1200).road, "Rue de la Gare")
+        // La voiture est à l'origine, la route devant, le virage part à droite.
+        XCTAssertEqual(a.path[0].x, 0, accuracy: 0.1); XCTAssertEqual(a.path[0].y, 0, accuracy: 0.1)
+        XCTAssertEqual(a.spots[0].x, 0, accuracy: 1); XCTAssertEqual(a.spots[0].y, 400, accuracy: 1)
+        XCTAssertEqual(a.spots[1].x, 500, accuracy: 1); XCTAssertEqual(a.spots[1].y, 400, accuracy: 1)
+        XCTAssertLessThan(a.travelled[0].y, -190)
+        // Après le virage, le dessin a tourné avec la voiture.
+        let b = guide.ahead(at: 1200)
+        XCTAssertEqual(b.spots[0].x, 0, accuracy: 1); XCTAssertEqual(b.spots[0].y, 300, accuracy: 1)
+        XCTAssertEqual(guide.ahead(at: 99_999).turns.map(\.maneuver), [.arrive])
+        for (text, street) in [("Continuez sur N 12 vers Rouen", "N 12"), ("Restez sur 300 m", ""), ("Tournez à gauche", "")] {
+            XCTAssertEqual(RouteGuide.street(text), street)
+        }
+        // La simulation annonce la même chose par ses deux chemins.
+        for t in stride(from: 0.0, to: 55.5, by: 0.5) {
+            let turn = Simulation.nextTurn(at: t)!, first = Simulation.ahead(at: t)!.turns[0]
+            if turn.distance > 6 { XCTAssertEqual(first.maneuver, turn.maneuver, "\(t)"); XCTAssertEqual(first.distance, turn.distance, accuracy: 6, "\(t)") }
+        }
+        XCTAssertNil(Simulation.ahead(at: 70))
+    }
+
+    func testTurnDistanceAndCity() throws {
+        XCTAssertTrue(Complication.turnDistance.sizes.contains(.small))
+        var s = Snapshot()
+        XCTAssertEqual(Complication.turnDistance.reading(s).value, Reading.missing)
+        s.turn = NextTurn(.left, distance: 252, road: "")
+        var r = Complication.turnDistance.reading(s)
+        XCTAssertEqual(r.value, "250"); XCTAssertEqual(r.unit, "m"); XCTAssertEqual(r.fraction!, 0.252, accuracy: 0.001)
+        XCTAssertEqual(Complication.turnDistance.title(s), "À gauche")
+        s.config.turnGauge = 300
+        r = Complication.turnDistance.reading(s)
+        XCTAssertEqual(r.fraction!, 0.84, accuracy: 0.001)
+        s.turn?.distance = 1240
+        XCTAssertEqual(Complication.turnDistance.reading(s).unit, "km"); XCTAssertEqual(Complication.turnDistance.reading(s).fraction, 1)
+
+        var c = DashConfig()
+        c.turnGauge = 500
+        let page = c.add(copyOf: .city)
+        c[page].options.reach = .far; c[page].options.following = 1; c[page].options.showsPath = false
+        XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)), c)
+        XCTAssertTrue(c.usesLocation); XCTAssertFalse(DashConfig().usesLocation)
+        XCTAssertNil(StyleLayout(c[page]).map)
+        XCTAssertEqual(StyleOptions.Reach.auto.meters(next: 100), 200); XCTAssertEqual(StyleOptions.Reach.auto.meters(next: 3000), 1000)
     }
 
     /// Phrases réellement renvoyées par Plans.

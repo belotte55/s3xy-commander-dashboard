@@ -217,7 +217,7 @@ struct FacePreview: View {
             s.trend.add(speed: s.state.speed, power: s.state.power, at: date)
             if (s.state.power ?? 0) < -100, s.state.gear == "P" { s.charge.add(s.state, at: date) }
             s.history.append(s.state.power ?? 0)
-            s.turn = Simulation.nextTurn(at: time); s.tilt = Simulation.tilt(at: time)
+            s.turn = Simulation.nextTurn(at: time); s.ahead = Simulation.ahead(at: time); s.tilt = Simulation.tilt(at: time)
             s.g = Simulation.g(at: time)
             s.place = Simulation.place(at: time); s.climb.add(s.place?.altitude)
             s.trip.add(speed: s.state.speed, power: s.state.power, at: date)

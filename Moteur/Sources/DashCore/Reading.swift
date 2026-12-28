@@ -102,6 +102,9 @@ public extension Complication {
         case .altitude: return "Altitude"
         case .climb: return "Dénivelé"
         case .compass: return "Boussole"
+        case .turnDistance: return "Avant virage"
+        case .arrivalTime: return "Heure d'arrivée"
+        case .distanceLeft: return "Reste à faire"
         case .blank: return "Vide"
         }
     }
@@ -111,6 +114,8 @@ public extension Complication {
         switch self {
         case .chargeTo80: return "\(snapshot.chargeTarget) % dans"
         case .chargeEnd: return "\(snapshot.chargeTarget) % à"
+        // La distance seule ne dit pas quoi faire.
+        case .turnDistance: return snapshot.turn?.maneuver.title ?? title
         default: return title
         }
     }
@@ -131,6 +136,8 @@ public extension Complication {
         case .coolant: return "Liquide"
         case .fan: return "Ventil."
         case .compass: return "Cap"
+        case .turnDistance: return "Virage"
+        case .distanceLeft: return "Reste"
         default: return title
         }
     }
@@ -144,7 +151,7 @@ public extension Complication {
         case .cells, .rearMotor, .frontMotor, .outside, .batteryPrep, .climate,
              .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .brakes, .coolant, .fan: return .temperature
         case .consumption, .clock, .arrival, .trip, .car, .tilt, .nextTurn, .journey, .media, .cost, .month, .lamps, .wipers, .handsOn, .autopilot,
-             .volume, .songProgress, .altitude, .climb, .compass, .blank: return .trip
+             .volume, .songProgress, .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return .trip
         }
     }
 
@@ -197,6 +204,20 @@ public extension Complication {
         case .altitude: return Reading(snapshot.place?.altitude, "m", scale: 0...3000)
         case .climb: return Reading(snapshot.climb.up, "m")
         case .compass: return Reading(text: snapshot.compassText)
+        case .turnDistance:
+            guard let turn = snapshot.turn else { return Reading(nil, "") }
+            var r = Reading(text: turn.figure.value)
+            r.unit = turn.figure.unit
+            // Se vide à l'approche.
+            r.fraction = min(1, max(0, turn.distance / Double(snapshot.config.turnGauge)))
+            return r
+        case .arrivalTime:
+            return Reading(text: s.minutesToArrival.map { Date().addingTimeInterval($0 * 60).formatted(.dateTime.hour().minute()) })
+        case .distanceLeft:
+            var r = Reading(s.distanceToArrival, "km", digits: (s.distanceToArrival ?? 100) < 10 ? 1 : 0)
+            // Pleine au départ, vide à l'arrivée.
+            if r.value != Reading.missing { r.fraction = snapshot.journey.fraction.map { 1 - $0 } }
+            return r
         case .clock, .car, .tilt, .nextTurn, .chargeEnd, .media, .climate, .lamps, .wipers, .peaks, .blank: return Reading(nil, "")
         case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
             return Reading(peak!.value(s), peak!.unit, digits: peak!.digits)

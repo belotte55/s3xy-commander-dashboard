@@ -149,16 +149,10 @@ struct CenterView: View {
             if config.showsSpeedLimit, let limit = state.speedLimit {
                 LimitSign(limit: limit).offset(y: -100 * u)
             }
-            Text(state.speed.map { Reading.number($0) } ?? Reading.missing)
-                .font(.system(size: face.speedPoints * u, weight: .medium)).monospacedDigit()
-                .kerning(-3 * u)
-                .foregroundStyle(look.color(speedLevel) ?? look.text)
-                .contentTransition(.identity)
-                .animation(.easeOut(duration: 0.2), value: speedLevel)
-                .lineLimit(1).fixedSize()
+            SpeedDigits(speed: state.speed, size: face.speedPoints * u, kerning: -3 * u, level: speedLevel)
                 .offset(y: -8 * u)
-                .accessibilityLabel("Vitesse")
-                .accessibilityValue(state.speed.map { "\(Reading.number($0)) kilomètres par heure" } ?? "inconnue")
+                // Les flammes passent derrière le panneau de limitation et les clignotants.
+                .zIndex(-1)
             Caption("km/h").offset(y: 62 * u).accessibilityHidden(true)
         }
     }

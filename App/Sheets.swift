@@ -68,6 +68,7 @@ struct SettingsView: View {
             Form {
                 Section {
                     NavigationLink { HistoryView(model: model) } label: { Label("Historique", systemImage: "list.bullet.rectangle") }
+                    NavigationLink { AssistSettings(model: model) { dismiss() } } label: { Label("Régulateur et conduite auto", systemImage: "steeringwheel") }
                     NavigationLink { AlertsView(model: model) } label: { Label("Alertes", systemImage: "bell") }
                     NavigationLink { BackupView(model: model) } label: { Label("Sauvegarde", systemImage: "icloud") }
                 }
@@ -173,6 +174,9 @@ struct SettingsView: View {
                     choice("Annoncer les virages", $model.config.turnPlace, TurnPlace.allCases, \.title)
                     if model.config.turnPlace != .hidden {
                         choice("Moment", $model.config.turnLead, TurnLead.allCases, \.title)
+                    }
+                    Picker("Jauge « Avant virage » pleine à", selection: $model.config.turnGauge) {
+                        ForEach(DashConfig.turnGauges, id: \.self) { Text($0 < 1000 ? "\($0) m" : "\($0 / 1000) km").tag($0) }
                     }
                 } header: { Text("Navigation") } footer: {
                     Text("La voiture donne la destination, pas les virages. L'app calcule donc sa propre route : ta position et ta destination sont envoyées à Apple, et la flèche peut différer de l'écran de la Tesla. « Grand » remplace les infos de ce côté pendant l'approche.")

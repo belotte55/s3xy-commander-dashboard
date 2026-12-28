@@ -3,7 +3,7 @@ import Foundation
 
 /// Dessin d'un cadran.
 public enum FaceStyle: String, Codable, CaseIterable, Sendable, Identifiable {
-    case classic, bento, halo, ribbon, poster, duo
+    case classic, bento, halo, ribbon, poster, duo, city
     public var id: String { rawValue }
     public var title: String {
         switch self {
@@ -13,6 +13,7 @@ public enum FaceStyle: String, Codable, CaseIterable, Sendable, Identifiable {
         case .ribbon: return "Ruban"
         case .poster: return "Affiche"
         case .duo: return "Duo"
+        case .city: return "Ville"
         }
     }
 }

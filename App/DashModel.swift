@@ -36,6 +36,10 @@ final class DashModel {
     private(set) var handsOnAlert: (text: String, isCritical: Bool)?
     var banner: (text: String, isCritical: Bool)? { handsOnAlert ?? alert }
     private(set) var isDimmed = false
+    /// Aide en marche, ou montrée depuis Réglages.
+    private(set) var assist: Assist?
+    private(set) var isPreviewingAssist = false
+    @ObservationIgnored private var previewTask: Task<Void, Never>?
     private(set) var lightsOn = false
     @ObservationIgnored private var carLog = LogStore.load()
     @ObservationIgnored private var simulatedLog = Logbook()
@@ -135,7 +139,7 @@ final class DashModel {
         announcer = TurnAnnouncer(); alerts = AlertEngine(); night = NightDetector()
         alert = nil; isDimmed = false; lightsOn = false
         rawNotes = RawNotes(); handsOnAlert = nil; handsOnLevel = .normal
-        simulationTime = 0
+        simulationTime = 0; assist = nil; isPreviewingAssist = false; previewTask?.cancel()
         if source == .simulation { now.journey = Simulation.journey; simulatedLog = Simulation.log(now: Date()) }
         page = config.enabledPage(near: lastFace)
         endEditing()
@@ -225,9 +229,10 @@ final class DashModel {
             target = GeoPoint(test[0], test[1]); isReal = true
         }
         #endif
-        guard isReal else { next.turn = Simulation.nextTurn(at: simulationTime); next.turnStatus = "Pas de virage"; return }
+        guard isReal else { next.turn = Simulation.nextTurn(at: simulationTime); next.ahead = Simulation.ahead(at: simulationTime); next.turnStatus = "Pas de virage"; return }
         route.follow(target, enabled: config.usesMaps)
-        next.turn = route.turn
+        route.advance(speed: state.speed)
+        next.turn = route.turn; next.ahead = route.ahead
         next.turnStatus = route.status == .noDestination && !state.knowsNavigation ? "Rien reçu" : route.status.short
     }
 
@@ -246,6 +251,22 @@ final class DashModel {
     /// Demande la position au moment où l’utilisateur choisit une info qui en a besoin.
     func askLocation(for item: Complication) {
         if item.usesLocation, source == .car { places.askPermission() }
+    }
+
+    private func updateAssist() {
+        guard !isPreviewingAssist else { return }
+        let new = source == .simulation ? Simulation.assist(at: simulationTime) : config.assist(state)
+        if new != assist { assist = new }
+    }
+
+    func previewAssist(_ value: Assist) {
+        endEditing()
+        assist = value; isPreviewingAssist = true
+        previewTask?.cancel()
+        previewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.isPreviewingAssist = false }
+        }
     }
 
     private func updateHandsOn() {
@@ -321,6 +342,7 @@ final class DashModel {
         updatePage(changed: screen != before)
         for rule in alerts.update(now, at: date) { announce(rule) }
         updateHandsOn()
+        updateAssist()
         night.update(state, at: date)
         let dims = night.isDimmed(config, hour: Calendar.current.component(.hour, from: date))
         if dims != isDimmed { isDimmed = dims }
@@ -563,7 +585,9 @@ final class DashModel {
         guard new != config else { return }
         undoStack.append(config)
         canUndo = true
+        let asks = source == .car && new.usesLocation && !config.usesLocation
         config = new
+        if asks { places.askPermission() }
     }
 
     func undo() {

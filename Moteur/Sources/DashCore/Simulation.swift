@@ -47,8 +47,45 @@ public enum Simulation {
         return NextTurn(next.maneuver, distance: distance(from: t, to: next.t), road: next.road)
     }
 
+    /// Tracé inventé, de la même longueur que le parcours, pour passer par le même calcul que Plans.
+    private static let guide: RouteGuide? = {
+        var here = GeoPoint(45.9, 6.12), heading = 20.0
+        func walk(_ length: Double, bend: Double = 0) -> [GeoPoint] {
+            let count = max(1, Int(length / 6)), step = length / Double(count)
+            return (0..<count).map { _ in
+                heading += bend / Double(count)
+                let a = heading * .pi / 180, k = 111_195.0
+                here = GeoPoint(here.latitude + step * cos(a) / k, here.longitude + step * sin(a) / k / cos(here.latitude * .pi / 180))
+                return here
+            }
+        }
+        var last = 0.0
+        func leg(_ text: String, to t: Double, turn: Double, bends: [Double]) -> RouteStep {
+            let start = here, length = distance(from: last, to: t)
+            last = t; heading += turn
+            return RouteStep(text, [start] + bends.flatMap { walk(length / Double(bends.count), bend: $0) })
+        }
+        return RouteGuide([
+            leg("Continuez sur Avenue du Lac", to: 21, turn: 0, bends: [0, 14]),
+            leg("Tournez à gauche sur Rue de la Gare", to: 48, turn: -80, bends: [0, 35, -20, 0, -30, 25, 10, -15, 0]),
+            leg("Prenez la sortie 14", to: 53, turn: 24, bends: [20, 30]),
+            leg("Au rond-point, prenez la deuxième sortie", to: 56, turn: 40, bends: [0]),
+        ])
+    }()
+
+    public static func ahead(at time: Double) -> RouteAhead? {
+        let t = time.truncatingRemainder(dividingBy: cycle)
+        return t < 56 ? guide?.ahead(at: distance(from: 0, to: t)) : nil
+    }
+
     /// Trajet déjà commencé, pour que l'avancement se voie.
     public static let journey = Journey(destination: "Annecy", start: 52)
+
+    /// Régulateur sur la montée en vitesse, puis conduite auto.
+    public static func assist(at time: Double) -> Assist? {
+        let t = time.truncatingRemainder(dividingBy: cycle)
+        return t > 22 && t <= 31 ? .cruise : t > 31 && t < 46 ? .auto : nil
+    }
 
     public static func tilt(at time: Double) -> Tilt {
         Tilt(pitch: 6 * sin(time / 9), roll: 3 * sin(time / 5))

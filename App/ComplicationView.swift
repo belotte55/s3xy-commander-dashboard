@@ -54,7 +54,33 @@ struct ComplicationView: View {
 
     // MARK: - Ronde
 
-    private var small: some View {
+    /// Flèche et distance dans l'anneau, qui se vide à l'approche.
+    private var smallTurn: some View {
+        VStack(spacing: 4 * u) {
+            ZStack {
+                Arc(start: 135, sweep: 270).stroke(look.line, style: StrokeStyle(lineWidth: 5 * u, lineCap: .round))
+                if let fraction = reading.fraction {
+                    Arc(start: 135, sweep: 270 * max(0.01, fraction)).stroke(tint, style: StrokeStyle(lineWidth: 5 * u, lineCap: .round))
+                }
+                VStack(spacing: 0) {
+                    if let turn = now.turn {
+                        Image(systemName: turn.maneuver.symbol).font(.system(size: 16 * u, weight: .bold)).foregroundStyle(tint)
+                            .frame(height: 18 * u)
+                    }
+                    Text(reading.value).font(.system(size: 19 * u, weight: .medium)).monospacedDigit().foregroundStyle(look.text)
+                        .lineLimit(1).minimumScaleFactor(0.6).frame(width: 42 * u)
+                }
+                .offset(y: -2 * u)
+            }
+            .frame(width: 56 * u, height: 56 * u)
+            Caption(now.turn == nil ? item.shortTitle : reading.unit == "m" ? "mètres" : "km")
+        }
+        .accessibilityLabel(item.title)
+    }
+
+    @ViewBuilder private var small: some View { if item == .turnDistance { smallTurn } else { ring } }
+
+    private var ring: some View {
         VStack(spacing: 4 * u) {
             ZStack {
                 Arc(start: 135, sweep: 270)
@@ -211,6 +237,19 @@ struct ComplicationView: View {
             }
         case .nextTurn:
             TurnView(turn: now.turn, status: now.turnStatus).frame(maxWidth: .infinity, alignment: .leading)
+        case .turnDistance:
+            VStack(alignment: .leading, spacing: 4 * u) {
+                Caption(now.turn == nil ? now.turnStatus : item.title(now))
+                HStack(spacing: 7 * u) {
+                    if let turn = now.turn {
+                        Image(systemName: turn.maneuver.symbol).font(.system(size: 22 * u, weight: .semibold)).foregroundStyle(tint)
+                    }
+                    ValueText(reading: reading, size: 28)
+                }
+                Bar(fraction: reading.fraction ?? 0, tint: tint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        case .arrivalTime: block { Caption(state.minutesToArrival.map { "Dans \(Reading.minutes($0 * 60))" } ?? noTrip) }
         case .arrival:
             block { Caption(state.energyAtArrival.map { "\(Reading.number($0)) % restants" } ?? noTrip) }
         case .wipers:

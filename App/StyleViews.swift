@@ -67,6 +67,7 @@ struct TextCell: View {
     private var alignment: HorizontalAlignment {
         switch face.style {
         case .halo: return placed.id.index % 2 == 0 ? .leading : .trailing
+        case .city: return .center
         case .ribbon: return placed.id.index < (face.textCount + 1) / 2 ? .leading : .trailing
         default: return .leading
         }
@@ -121,7 +122,7 @@ struct TextCell: View {
     }
 }
 
-/// Décor et vitesse des styles Halo, Ruban, Affiche et Duo, sur tout l'écran.
+/// Décor et vitesse des styles Halo, Ruban, Affiche, Duo et Ville, sur tout l'écran.
 struct StyleCanvas: View {
     @Environment(\.look) private var look
     let face: Face
@@ -148,6 +149,7 @@ struct StyleCanvas: View {
             case .ribbon: if showsSpeed { ribbon } else { centerView }
             case .poster: poster
             case .duo: duo
+            case .city: city
             }
         }
         .frame(width: Look.size.width * u, height: Look.size.height * u)
@@ -199,6 +201,24 @@ struct StyleCanvas: View {
         return look.color((state.power ?? 0) < 0 ? .energy : .power)
     }
 
+    // MARK: - Ville
+
+    @ViewBuilder private var city: some View {
+        centerView
+        if showsContent {
+            Group {
+                if let rect = layout.map {
+                    CityMap(now: now, options: options, tiles: face.tiles, size: rect.size).position(x: rect.midX * u, y: rect.midY * u)
+                }
+                if let rect = layout.guide {
+                    CityGuide(now: now, options: options, size: rect.size).position(x: rect.midX * u, y: rect.midY * u)
+                }
+            }
+            // En édition, les réglages du tracé se voient tout de suite.
+            .opacity(isEditing ? 0.6 : 1)
+        }
+    }
+
     // MARK: - Ruban
 
     @ViewBuilder private var ribbon: some View {
@@ -243,14 +263,7 @@ struct StyleCanvas: View {
     }
 
     private func digits(_ size: CGFloat, scales: Bool = false) -> some View {
-        Text(state.speed.map { Reading.number($0) } ?? Reading.missing)
-            .font(.system(size: size * u, weight: .medium)).monospacedDigit().kerning(-0.035 * size * u)
-            .foregroundStyle(look.color(level) ?? look.text)
-            .contentTransition(.identity)
-            .animation(.easeOut(duration: 0.2), value: level)
-            .lineLimit(1).minimumScaleFactor(scales ? 0.4 : 1).fixedSize(horizontal: !scales, vertical: !scales)
-            .accessibilityLabel("Vitesse")
-            .accessibilityValue(state.speed.map { "\(Reading.number($0)) kilomètres par heure" } ?? "inconnue")
+        SpeedDigits(speed: state.speed, size: size * u, kerning: -0.035 * size * u, level: level, scales: scales)
     }
 
     // MARK: - Duo

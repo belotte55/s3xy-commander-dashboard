@@ -19,7 +19,8 @@ It reads live data from an Enhauto S3XY Commander over Bluetooth, and never send
 
 ## Highlights
 
-- **Six view styles**: Classic, Bento, Halo, Ribbon, Poster and Duo, each with its own options.
+- **Seven view styles**: Classic, Bento, Halo, Ribbon, Poster, Duo and City, each with its own options.
+- **Driver-assist animation**: a glowing outline, a road and lane lines over any view while cruise control or Autopilot is active, plus rainbow speed digits with flames. Mix them freely and set color, strength, width and speed.
 - **Complications, like on an Apple Watch**: pick what goes where, in round, wide, large or text form.
 - **As many views as you like**: swipe between them, or swipe up to reorder, duplicate, disable or delete them.
 - **Automatic screens** for parking and charging.
@@ -35,6 +36,9 @@ It reads live data from an Enhauto S3XY Commander over Bluetooth, and never send
 | <img src="docs/poster.png" alt="Poster style"><br>**Poster**: huge speed, simple list | <img src="docs/travel.png" alt="Classic style by day"><br>**Classic** by day, with altitude and compass |
 
 <div align="center">
+<img src="docs/city.png" width="620" alt="City style"><br>
+<b>City</b>: next turns, route shape, current street and arrival, for places you do not know
+
 <img src="docs/overview.png" width="620" alt="Overview of all views"><br>
 <b>Swipe up</b> to manage all your views
 </div>
@@ -49,7 +53,7 @@ It reads live data from an Enhauto S3XY Commander over Bluetooth, and never send
 | **Battery** | Charge, displayed and real-world range, cell temperature and balance, voltage, coolant, available and regen power |
 | **Energy** | Live, recent and trip consumption, recovered energy, cost, trip and charge history with CSV export |
 | **Charging** | Power, curve, energy added, time left, end time, charger volts and amps |
-| **Navigation** | Arrival, remaining distance, battery on arrival, optional turn arrows computed with Apple Maps |
+| **Navigation** | Arrival, remaining distance, battery on arrival, optional turn arrows, distance to the next turn, following turns and route shape computed with Apple Maps |
 | **Car** | Doors and trunks, lights, wipers, climate, seat heating, music, motor and brake temperatures, Autopilot state |
 | **iPhone** | Altitude, elevation gain, compass |
 

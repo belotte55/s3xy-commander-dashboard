@@ -95,6 +95,8 @@ public struct Snapshot: Sendable {
     public var charge = ChargeSession()
     public var tilt: Tilt?
     public var turn: NextTurn?
+    /// Tracé et manœuvres à venir, pour le style Ville.
+    public var ahead: RouteAhead?
     /// Virage assez proche pour être annoncé.
     public var announced: NextTurn?
     public var journey = Journey()

@@ -38,6 +38,9 @@ final class RouteSource: NSObject, CLLocationManagerDelegate {
 
     private(set) var status = Status.off
     @ObservationIgnored private(set) var turn: NextTurn?
+    @ObservationIgnored private(set) var ahead: RouteAhead?
+    /// Heure de la dernière position posée sur le tracé.
+    @ObservationIgnored private var lastFix = Date.distantPast
     @ObservationIgnored var onStatus: ((Status) -> Void)?
 
     @ObservationIgnored private let manager = CLLocationManager()
@@ -92,7 +95,7 @@ final class RouteSource: NSObject, CLLocationManagerDelegate {
 
     private func clearRoute() {
         request?.cancel(); request = nil
-        guide = nil; turn = nil; strays = 0
+        guide = nil; turn = nil; ahead = nil; strays = 0
         lastRequest = .distantPast
     }
 
@@ -129,14 +132,23 @@ final class RouteSource: NSObject, CLLocationManagerDelegate {
     private func advance(_ location: CLLocation) {
         guard guide != nil, location.horizontalAccuracy >= 0, location.horizontalAccuracy < 100 else { return }
         turn = guide?.update(GeoPoint(location.coordinate.latitude, location.coordinate.longitude))
+        lastFix = Date()
         // Trois positions de suite loin du tracé : la voiture suit une autre route.
         strays = (guide?.deviation ?? 0) > max(45, location.horizontalAccuracy * 1.5) ? strays + 1 : 0
         guard strays >= 3 else { return }
-        turn = nil
+        turn = nil; ahead = nil
         if request == nil, let destination, Date().timeIntervalSince(lastRequest) > Self.retry {
             guide = nil
             compute(from: location, to: destination)
         }
+    }
+
+    /// Le GPS ne répond qu'une fois par seconde : entre deux, la vitesse de la voiture fait avancer le tracé.
+    func advance(speed: Double?) {
+        guard strays < 3, let guide, let progress = guide.progress else { ahead = nil; return }
+        let at = progress + (speed ?? 0) / 3.6 * min(1.5, max(0, Date().timeIntervalSince(lastFix)))
+        turn = guide.next(at: at)
+        ahead = guide.ahead(at: at)
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

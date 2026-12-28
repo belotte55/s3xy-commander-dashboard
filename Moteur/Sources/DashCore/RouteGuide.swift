@@ -28,6 +28,22 @@ public struct RouteStep: Sendable {
     public init(_ instruction: String, _ points: [GeoPoint]) { self.instruction = instruction; self.points = points }
 }
 
+/// Route à venir, en mètres autour de la voiture : `x` vers la droite, `y` vers l'avant.
+public struct RouteAhead: Equatable, Sendable {
+    public struct Spot: Equatable, Sendable {
+        public var x: Double, y: Double
+        public init(x: Double, y: Double) { self.x = x; self.y = y }
+    }
+    public var path: [Spot]
+    public var travelled: [Spot]
+    /// La prochaine manœuvre et les suivantes, distances depuis la voiture.
+    public var turns: [NextTurn]
+    /// Rue actuelle ; vide si elle est inconnue.
+    public var road: String
+    /// Place des manœuvres sur le tracé.
+    public var spots: [Spot]
+}
+
 /// Suit un itinéraire : où en est la voiture, et quelle est la prochaine manœuvre.
 public struct RouteGuide: Sendable {
     struct Event: Sendable { var at: Double; var maneuver: Maneuver; var road: String }
@@ -36,7 +52,9 @@ public struct RouteGuide: Sendable {
     /// Mètres depuis le départ, pour chaque point.
     private var along: [Double] = []
     private(set) var events: [Event] = []
-    private var progress: Double?
+    public private(set) var progress: Double?
+    /// Rue empruntée à partir de chaque étape ; vide si Plans ne la nomme pas.
+    private var streets: [(at: Double, name: String)] = []
     /// Écart au tracé lors de la dernière position, en mètres.
     public private(set) var deviation = 0.0
 
@@ -48,6 +66,7 @@ public struct RouteGuide: Sendable {
                 along.append((along.last ?? 0) + (points.last?.distance(to: p) ?? 0))
                 points.append(p)
             }
+            if !step.instruction.isEmpty { streets.append((at, Self.street(step.instruction))) }
             if let maneuver = Maneuver(instruction: step.instruction, angle: angle), maneuver != .arrive {
                 events.append(Event(at: at, maneuver: maneuver, road: Self.road(step.instruction)))
             }
@@ -63,8 +82,47 @@ public struct RouteGuide: Sendable {
         if best.distance > 60 { best = nearest(p, in: nil) }
         deviation = best.distance
         progress = best.at
-        guard let next = events.first(where: { $0.at > best.at + 5 }) ?? events.last else { return nil }
-        return NextTurn(next.maneuver, distance: max(0, next.at - best.at), road: next.road)
+        return next(at: best.at)
+    }
+
+    public func next(at: Double) -> NextTurn? { coming(at, 1).first }
+
+    /// Les prochaines manœuvres ; au bout, il reste l'arrivée.
+    private func coming(_ at: Double, _ count: Int) -> [NextTurn] {
+        let next = events.filter { $0.at > at + 5 }.prefix(count)
+        return (next.isEmpty ? events.suffix(1) : Array(next)).map { NextTurn($0.maneuver, distance: max(0, $0.at - at), road: $0.road) }
+    }
+
+    private func index(_ at: Double) -> Int {
+        var low = 1, high = along.count - 1
+        while low < high { let mid = (low + high) / 2; if along[mid] < at { low = mid + 1 } else { high = mid } }
+        return low
+    }
+
+    private func point(_ at: Double) -> GeoPoint {
+        let i = index(at), a = points[i - 1], b = points[i], length = along[i] - along[i - 1]
+        let t = length > 0 ? min(1, max(0, (at - along[i - 1]) / length)) : 0
+        return GeoPoint(a.latitude + t * (b.latitude - a.latitude), a.longitude + t * (b.longitude - a.longitude))
+    }
+
+    /// La route vue de la voiture, `at` mètres après le départ.
+    public func ahead(at: Double, reach: Double = 1100, behind: Double = 200) -> RouteAhead {
+        let end = along.last ?? 0, at = min(end, max(0, at)), car = point(at)
+        // Sens moyen sur quelques mètres : le dessin pivote sans à-coups dans un virage.
+        let way = point(max(0, at - 8)).offset(to: point(min(end, at + 12)))
+        let length = max(0.001, (way.x * way.x + way.y * way.y).squareRoot()), fx = way.x / length, fy = way.y / length
+        func local(_ p: GeoPoint) -> RouteAhead.Spot {
+            let d = car.offset(to: p)
+            return .init(x: d.x * fy - d.y * fx, y: d.x * fx + d.y * fy)
+        }
+        func trace(_ from: Double, _ to: Double) -> [RouteAhead.Spot] {
+            guard to > from else { return [] }
+            let inside = (index(from)..<max(index(from), index(to))).filter { along[$0] > from && along[$0] < to }.map { points[$0] }
+            return ([point(from)] + inside + [point(to)]).map(local)
+        }
+        return RouteAhead(path: trace(at, min(end, at + reach)), travelled: trace(max(0, at - behind), at),
+                          turns: coming(at, 4), road: streets.last { $0.at <= at + 5 }?.name ?? "",
+                          spots: events.filter { $0.at > at + 5 && $0.at <= at + reach }.map { local(point($0.at)) })
     }
 
     private func nearest(_ p: GeoPoint, in range: ClosedRange<Double>?) -> (at: Double, distance: Double) {
@@ -90,6 +148,16 @@ public struct RouteGuide: Sendable {
         while d > 180 { d -= 360 }
         while d < -180 { d += 360 }
         return d
+    }
+
+    /// Nom de la rue où mène l'instruction, sans les numéros de sortie ni les directions.
+    static func street(_ text: String) -> String {
+        for mark in [" sur ", " rejoindre ", "Rejoignez ", " onto "] {
+            guard let r = text.range(of: mark) else { continue }
+            let name = String(text[r.upperBound...]).components(separatedBy: " vers ")[0]
+            return name.range(of: #"^\d+([.,]\d+)? ?k?m\b"#, options: .regularExpression) == nil ? name : ""
+        }
+        return ""
     }
 
     private static let ordinals = ["premi", "deuxi", "troisi", "quatri", "cinqui", "sixi", "septi", "huiti"]

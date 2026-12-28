@@ -20,6 +20,7 @@ struct DashboardView: View {
             BlindSpots(model: model)
             PageDeck(model: model) { page, isCurrent in
                 DashboardCanvas(model: model, page: page, isCurrent: isCurrent, slot: $slot, showSettings: $showSettings, gallery: $gallery)
+                    .modifier(AssistGlowReader(model: model))
             }
             // La vue rétrécit jusqu'à la taille de sa vignette, et inversement.
             .scaleEffect(model.showsOverview ? OverviewView.cardScale : 1, anchor: zoomAnchor)
@@ -27,6 +28,7 @@ struct DashboardView: View {
             .allowsHitTesting(!model.showsOverview)
             .accessibilityHidden(model.showsOverview)
             .accessibilityAction(named: "Toutes les vues") { model.openOverview() }
+            AssistOverlay(model: model)
             if model.showsOverview {
                 OverviewView(model: model) { gallery = .add }
                     .transition(.scale(scale: 1 / OverviewView.cardScale, anchor: zoomAnchor).combined(with: .opacity))
@@ -366,7 +368,8 @@ private struct DashboardCanvas: View {
 
     /// Virage assez proche pour être annoncé en haut de l'écran.
     private var announcedTurn: NextTurn? {
-        model.config.turnPlace != .hidden && model.isLive && !model.isEditing ? model.now.announced : nil
+        // Le style Ville montre toujours le prochain virage.
+        (face.style != .city || model.focused) && model.config.turnPlace != .hidden && model.isLive && !model.isEditing ? model.now.announced : nil
     }
 
     /// Colonne remplacée par le virage. En vitesse seule, il n'y en a pas : le bandeau prend le relais.

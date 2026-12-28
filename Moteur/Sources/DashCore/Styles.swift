@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// Réglages des styles Halo, Ruban, Affiche et Duo. Chacun n'utilise que ceux qui le concernent.
+/// Réglages des styles Halo, Ruban, Affiche, Duo et Ville. Chacun n'utilise que ceux qui le concernent.
 public struct StyleOptions: Codable, Equatable, Sendable {
     public enum Place: String, Codable, CaseIterable, Sendable, Identifiable {
         case left, right
@@ -33,6 +33,29 @@ public struct StyleOptions: Codable, Equatable, Sendable {
         }
     }
 
+    /// Longueur de route visible sur le tracé, en mètres.
+    public enum Reach: String, Codable, CaseIterable, Sendable, Identifiable {
+        case auto, near, medium, far
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .auto: return "Automatique"
+            case .near: return "250 m"
+            case .medium: return "500 m"
+            case .far: return "1 km"
+            }
+        }
+        /// En automatique, par paliers : le prochain virage reste visible, sans zoom permanent.
+        public func meters(next distance: Double?) -> Double {
+            switch self {
+            case .auto: return [200, 350, 600, 1000].first { $0 >= (distance ?? 350) * 1.2 } ?? 1000
+            case .near: return 250
+            case .medium: return 500
+            case .far: return 1000
+            }
+        }
+    }
+
     public var count = 5
     public var speed = Bento.SpeedSize.large
     public var gauge = Bento.Step.medium
@@ -46,6 +69,12 @@ public struct StyleOptions: Codable, Equatable, Sendable {
     public var isSoft = false
     /// Le panneau prend la couleur du dépassement.
     public var reacts = true
+    public var showsPath = true
+    public var reach = Reach.auto
+    /// Manœuvres annoncées après la prochaine.
+    public var following = 2
+    public var showsRoad = true
+    public static let followings = [0, 1, 2]
 
     public init() {}
 
@@ -56,6 +85,9 @@ public struct StyleOptions: Codable, Equatable, Sendable {
         showsTrip = read(.showsTrip, showsTrip); span = read(.span, span); showsZones = read(.showsZones, showsZones)
         showsLines = read(.showsLines, showsLines); panel = read(.panel, panel)
         isSoft = read(.isSoft, isSoft); reacts = read(.reacts, reacts)
+        showsPath = read(.showsPath, showsPath); reach = read(.reach, reach); showsRoad = read(.showsRoad, showsRoad)
+        let next = read(.following, following)
+        following = Self.followings.contains(next) ? next : following
     }
 
     public var gaugeThickness: Double { gauge == .small ? 5 : gauge == .medium ? 10 : 16 }
@@ -72,6 +104,7 @@ public extension FaceStyle {
         case .halo, .ribbon: return [0, 2, 4]
         case .poster: return [0, 3, 4, 5, 6]
         case .duo: return [0, 2, 4, 6]
+        case .city: return [0, 2, 3, 4, 5, 6]
         }
     }
 }
@@ -106,6 +139,9 @@ public struct StyleLayout: Equatable, Sendable {
     public private(set) var gauge: CGRect?
     /// Panneau de Duo, sans les débords.
     public private(set) var panel: CGRect?
+    /// Manœuvres et tracé de Ville.
+    public private(set) var guide: CGRect?
+    public private(set) var map: CGRect?
 
     /// - Parameter focused: vitesse seule, sans les infos.
     public init(_ face: Face, focused: Bool = false, turnRight: Bool = false) {
@@ -165,6 +201,25 @@ public struct StyleLayout: Equatable, Sendable {
                 footer = CGPoint(x: area.midX, y: 428); footerWidth = 342
                 turn = area; covered = Set(0..<count)
             }
+        case .city:
+            headerY = 18
+            footer = CGPoint(x: 500, y: 441)
+            guard !focused else {
+                center = CGRect(x: 270, y: 40, width: 460, height: 370)
+                edit = CGPoint(x: 500, y: 240)
+                return
+            }
+            let height = count == 0 ? 384.0 : 306
+            center = place(CGRect(x: 68, y: 34, width: 242, height: height))
+            edit = CGPoint(x: center.midX, y: 218)
+            if face.options.showsPath {
+                map = place(CGRect(x: 326, y: 34, width: 226, height: height))
+                guide = place(CGRect(x: 576, y: 34, width: 356, height: height))
+            } else {
+                guide = place(CGRect(x: 350, y: 34, width: 582, height: height))
+            }
+            let w = 864 / Double(max(1, count))
+            cells = (0..<count).map { CGRect(x: 68 + w * Double($0), y: 352, width: w, height: 64) }
         }
     }
 }

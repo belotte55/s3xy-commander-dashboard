@@ -12,6 +12,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
     case peakPower, peakSpeed, peakRearMotor, peakFrontMotor, peakCells, peakOutside, peakPackVolts, peakAuxVolts, peaks
     case cellBalance, regenTrip, regenLifetime, handsOn, autopilot, brakes, torqueSplit, coolant, fastCharge
     case fan, volume, songProgress, altitude, climb, compass
+    case turnDistance, arrivalTime, distanceLeft
     /// Emplacement laissé vide.
     case blank
 
@@ -24,7 +25,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
              .consumption, .clock, .arrival, .trip, .chargePower, .chargeTo80, .per100, .nextTurn, .trend, .chargeAdded,
              .realRange, .powerAvailable, .gforce, .cost, .month, .cellBalance, .regenTrip, .regenLifetime,
              .handsOn, .autopilot, .brakes, .torqueSplit, .coolant, .fastCharge, .fan, .volume, .songProgress,
-             .altitude, .climb, .compass, .blank: return drawnSizes + [.text]
+             .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return drawnSizes + [.text]
         default: return drawnSizes
         }
     }
@@ -39,10 +40,11 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
         case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
             return [.wide, .large]
         case .peaks: return [.large]
-        case .battery, .range, .pedal, .regenMax, .cells, .rearMotor, .frontMotor, .outside, .auxVolts, .per100, .powerAvailable:
+        case .battery, .range, .pedal, .regenMax, .cells, .rearMotor, .frontMotor, .outside, .auxVolts, .per100, .powerAvailable,
+             .turnDistance, .distanceLeft:
             return [.small, .wide]
         case .realRange: return [.small, .wide, .large]
-        case .power, .packVolts, .consumption, .clock, .chargePower, .chargeTo80, .chargeEnd, .tilt, .cost: return [.wide]
+        case .power, .packVolts, .consumption, .clock, .chargePower, .chargeTo80, .chargeEnd, .tilt, .cost, .arrivalTime: return [.wide]
         case .arrival, .nextTurn, .journey, .trend, .chargeAdded, .chargeCurve, .batteryPrep, .media, .climate, .gforce, .lamps: return [.wide, .large]
         case .trip, .car, .batteryDetail, .powerCurve, .charge, .month: return [.large]
         }
@@ -238,6 +240,8 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     /// Infos des styles à texte.
     public private(set) var texts = Face.defaultTexts
     public var options = StyleOptions()
+    /// Animation du régulateur et de la conduite auto sur cette vue.
+    public var showsAssist = true
     public static let defaultTexts: [Complication] = [.battery, .range, .nextTurn, .power, .per100, .cells]
 
     public init(_ name: String, center: CenterItem = .speed, left: Side, right: Side,
@@ -263,6 +267,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         style = (try? c.decode(FaceStyle.self, forKey: .style)) ?? .classic
         bento = (try? c.decode(Bento.self, forKey: .bento)) ?? Bento()
         options = (try? c.decode(StyleOptions.self, forKey: .options)) ?? StyleOptions()
+        showsAssist = (try? c.decode(Bool.self, forKey: .showsAssist)) ?? true
         let saved = (try? c.decode([Complication].self, forKey: .texts)) ?? []
         if saved.count == Face.defaultTexts.count { texts = saved }
     }
@@ -406,7 +411,10 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     public static let poster = free(.poster, [.nextTurn, .battery, .range, .power, .cells, .per100])
     public static let duo = free(.duo, [.nextTurn, .battery, .range, .per100, .power, .cells])
 
-    public static let models = [daily, halo, ribbon, poster, duo, bentoDaily, bentoTravel, bentoFocus, calm, travel, highway, sport, batteryFace, minimal, mountain, parkedDefault, chargingDefault, chargeDetails]
+    /// Pour un endroit qu'on ne connaît pas : la route d'abord, la vitesse à côté.
+    public static let city = free(.city, [.arrivalTime, .arrival, .distanceLeft, .battery, .compass, .per100]) { $0.count = 4; $0.place = .right }
+
+    public static let models = [daily, city, halo, ribbon, poster, duo, bentoDaily, bentoTravel, bentoFocus, calm, travel, highway, sport, batteryFace, minimal, mountain, parkedDefault, chargingDefault, chargeDetails]
 }
 
 /// Écran visible : un cadran de conduite, ou l'un des deux écrans automatiques.
@@ -564,6 +572,14 @@ public struct DashConfig: Codable, Equatable, Sendable {
     public var redOver = SpeedThreshold(10)
     public var turnPlace = TurnPlace.left
     public var turnLead = TurnLead.normal
+    /// Mètres à partir desquels la jauge « Avant virage » commence à se vider.
+    public var turnGauge = 1000
+    public var cruiseEffect = AssistEffect([.contour], .blue)
+    public var autoEffect = AssistEffect([.contour], .rainbow, digits: true, flames: .medium)
+    /// Codes de `CarState.autopilot`. Régulateur : inconnu tant qu'il n'a pas été relevé en voiture.
+    public var cruiseCodes: [Int] = []
+    public var autoCodes = [3, 4, 5]
+    public var assistWarns = true
     /// Calcul des virages par Plans : la position et la destination partent chez Apple, donc sur demande.
     public var usesMaps = false
     /// Les min et max repartent aussi avec le trajet, pas seulement au toucher.
@@ -616,6 +632,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
     public var notesRawValues = true
 
     public static let prepTemps = Array(stride(from: 15, through: 50, by: 5))
+    public static let turnGauges = [300, 500, 1000, 2000]
     public static let tripPauses = [5, 15, 30, 60, 120]
     public static let gScales = [0.3, 0.5, 1.0]
     public static let losses = [0, 5, 10, 15, 20]
@@ -632,7 +649,8 @@ public struct DashConfig: Codable, Equatable, Sendable {
         case usesMaps, peaksFollowTrip, orangeOver, redOver, transition, loopsPages
         case lampPlace, lamps, showsLampsOff, colorsLamps
         case scales, regenInPercent, handsOnBanner, handsOnPlays, handsOnVibrates, handsOnEarly
-        case climbFollowsTrip, compassStyle, notesRawValues
+        case climbFollowsTrip, compassStyle, notesRawValues, turnGauge
+        case cruiseEffect, autoEffect, cruiseCodes, autoCodes, assistWarns
         case showsTurns // avant le choix de la place
         case left, right, arcs // première version : un seul cadran
     }
@@ -668,6 +686,9 @@ public struct DashConfig: Codable, Equatable, Sendable {
             return all.contains(v) ? v : fallback
         }
         prepTemp = pick(.prepTemp, Self.prepTemps, 35); tripPause = pick(.tripPause, Self.tripPauses, 30)
+        turnGauge = pick(.turnGauge, Self.turnGauges, 1000)
+        cruiseEffect = read(.cruiseEffect, cruiseEffect); autoEffect = read(.autoEffect, autoEffect)
+        cruiseCodes = read(.cruiseCodes, cruiseCodes); autoCodes = read(.autoCodes, autoCodes); assistWarns = read(.assistWarns, true)
         gScale = pick(.gScale, Self.gScales, 0.5); lossPercent = pick(.lossPercent, Self.losses, 0)
         alerts = read(.alerts, AlertRule.defaults); alertSound = read(.alertSound, .soft)
         dimming = read(.dimming, .never); dimLevel = min(100, max(20, read(.dimLevel, 50)))
@@ -705,7 +726,10 @@ public struct DashConfig: Codable, Equatable, Sendable {
         try c.encode(handsOnBanner, forKey: .handsOnBanner); try c.encode(handsOnPlays, forKey: .handsOnPlays)
         try c.encode(handsOnVibrates, forKey: .handsOnVibrates); try c.encode(handsOnEarly, forKey: .handsOnEarly)
         try c.encode(climbFollowsTrip, forKey: .climbFollowsTrip); try c.encode(compassStyle, forKey: .compassStyle)
-        try c.encode(notesRawValues, forKey: .notesRawValues)
+        try c.encode(notesRawValues, forKey: .notesRawValues); try c.encode(turnGauge, forKey: .turnGauge)
+        try c.encode(cruiseEffect, forKey: .cruiseEffect); try c.encode(autoEffect, forKey: .autoEffect)
+        try c.encode(cruiseCodes, forKey: .cruiseCodes); try c.encode(autoCodes, forKey: .autoCodes)
+        try c.encode(assistWarns, forKey: .assistWarns)
         // Ordre fixe : deux sauvegardes identiques donnent le même fichier.
         try c.encode(Lamp.allCases.filter(lamps.contains), forKey: .lamps)
         try c.encode(showsLampsOff, forKey: .showsLampsOff); try c.encode(colorsLamps, forKey: .colorsLamps)

@@ -56,6 +56,19 @@ steps:
   - await: { visible: { text: { equals: "Panneau" } } }
   - tap: { x: 0.03, y: 0.03 }
   - await: { hidden: { text: { equals: "Style" } } }
+  - echo: Ville
+  - tap: { text: { equals: "Disposition" } }
+  - await: { visible: { text: { equals: "Style" } } }
+  - tap: { text: { equals: "Style" } }
+  - await: { visible: { text: { equals: "Ville" } } }
+  - tap: { text: { equals: "Ville" } }
+  - await: { visible: { text: { equals: "Ville" }, selected: true } }
+  - tap: { x: 0.03, y: 0.03 }
+  - await: { hidden: { text: { equals: "Ville" } } }
+  - tap: { text: { equals: "Disposition" } }
+  - await: { visible: { text: { equals: "Navigation" } } }
+  - tap: { x: 0.03, y: 0.03 }
+  - await: { hidden: { text: { equals: "Style" } } }
   - echo: Classique
   - tap: { text: { equals: "Disposition" } }
   - await: { visible: { text: { equals: "Style" } } }
