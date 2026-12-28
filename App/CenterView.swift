@@ -79,6 +79,7 @@ struct CenterView: View {
         ZStack {
             switch item {
             case .speed: speed
+            case .navigation: CenterNavigationView(options: face.navigation, now: now, config: config, speedLevel: speedLevel)
             case .trip:
                 let t = now.trip
                 block("Trajet", Reading.number(t.distance, 1), "km", [

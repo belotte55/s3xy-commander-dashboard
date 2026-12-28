@@ -236,7 +236,7 @@ public extension Complication {
 public extension Face {
     /// Vrai si une info visible de cette vue a besoin du GPS.
     var usesLocation: Bool {
-        style == .city || (style.isFree ? texts : left.items + right.items + arcs).contains(where: \.usesLocation)
+        style == .city || (style.isFree ? texts : left.items + right.items + arcs + (style == .classic && cornerStyle != .hidden ? corners : [])).contains(where: \.usesLocation)
     }
 }
 

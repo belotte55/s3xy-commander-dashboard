@@ -102,7 +102,7 @@ public extension Complication {
         case .altitude: return "Altitude"
         case .climb: return "Dénivelé"
         case .compass: return "Boussole"
-        case .turnDistance: return "Avant virage"
+        case .turnDistance: return "Distance virage"
         case .arrivalTime: return "Heure d'arrivée"
         case .distanceLeft: return "Reste à faire"
         case .blank: return "Vide"
@@ -138,6 +138,9 @@ public extension Complication {
         case .compass: return "Cap"
         case .turnDistance: return "Virage"
         case .distanceLeft: return "Reste"
+        case .arrivalTime: return "Arrivée"
+        case .cost: return "Coût"
+        case .nextTurn: return "Virage"
         default: return title
         }
     }

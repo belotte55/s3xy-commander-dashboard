@@ -12,6 +12,13 @@ steps:
   - await: { visible: { text: { equals: "Route" }, checked: false } }
   - tap: { x: 0.87, y: 0.447 }
   - await: { visible: { text: { equals: "Route" }, checked: true } }
+  - tap: { text: "Chiffres de la vitesse" }
+  - await: { visible: { text: { equals: "Néon" } } }
+  - tap: { text: { equals: "Néon" } }
+  - await: { hidden: { text: { equals: "Liquide" } } }
+  - await: { visible: { text: "Néon" } }
+  - scroll-to: { target: { text: "Flammes sur la vitesse" }, direction: down }
+  - wait: 900
   - tap: { text: "Flammes sur la vitesse" }
   - await: { visible: { text: { equals: "Grandes" } } }
   - tap: { text: { equals: "Grandes" } }

@@ -60,11 +60,41 @@ public struct AssistEffect: Codable, Equatable, Sendable {
         }
     }
 
+    /// Remplissage des chiffres de la vitesse : un seul à la fois.
+    public enum Fill: String, Codable, CaseIterable, Sendable, Identifiable {
+        case none, colors, shine, liquid, neon
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .none: return "Normaux"
+            case .colors: return "Colorés"
+            case .shine: return "Reflet"
+            case .liquid: return "Liquide"
+            case .neon: return "Néon"
+            }
+        }
+    }
+
+    /// Décors autour des chiffres, cumulables.
+    public enum Decor: String, Codable, CaseIterable, Sendable, Identifiable {
+        case trail, sparks, outline, waves, aurora
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .trail: return "Traînée de vitesse"
+            case .sparks: return "Étincelles"
+            case .outline: return "Contour qui court"
+            case .waves: return "Ondes"
+            case .aurora: return "Aurore"
+            }
+        }
+    }
+
     /// Dessins posés sur l'écran, cumulables.
     public private(set) var shapes: [Shape]
     public var hue: Hue
-    /// Chiffres de la vitesse aux couleurs de l'aide.
-    public var colorsDigits = false
+    public var fill = Fill.none
+    public private(set) var decors: [Decor] = []
     public var flames = Flames.none
     public var thickness = Bento.Step.medium
     public var strength = Bento.Step.medium
@@ -74,24 +104,34 @@ public struct AssistEffect: Codable, Equatable, Sendable {
     /// Défile plus vite quand la voiture va plus vite.
     public var followsSpeed = true
 
-    public init(_ shapes: [Shape], _ hue: Hue, digits: Bool = false, flames: Flames = .none) {
-        self.shapes = Shape.allCases.filter(shapes.contains); self.hue = hue; colorsDigits = digits; self.flames = flames
+    public init(_ shapes: [Shape], _ hue: Hue, fill: Fill = .none, decors: [Decor] = [], flames: Flames = .none) {
+        self.shapes = Shape.allCases.filter(shapes.contains); self.hue = hue; self.fill = fill; self.flames = flames
+        self.decors = Decor.allCases.filter(decors.contains)
     }
 
-    private enum CodingKeys: String, CodingKey { case shapes, hue, colorsDigits, flames, thickness, strength, pace, isDashed, followsSpeed }
+    private enum CodingKeys: String, CodingKey { case shapes, hue, fill, decors, flames, thickness, strength, pace, isDashed, followsSpeed }
 
     public subscript(_ shape: Shape) -> Bool {
         get { shapes.contains(shape) }
         set { shapes = Shape.allCases.filter { $0 == shape ? newValue : shapes.contains($0) } }
     }
 
-    public var touchesDigits: Bool { colorsDigits || flames != .none }
+    public subscript(_ decor: Decor) -> Bool {
+        get { decors.contains(decor) }
+        set { decors = Decor.allCases.filter { $0 == decor ? newValue : decors.contains($0) } }
+    }
+
+    public var touchesDigits: Bool { fill != .none || !decors.isEmpty || flames != .none }
     public var isEmpty: Bool { shapes.isEmpty && !touchesDigits }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decode(T.self, forKey: key)) ?? fallback }
-        self.init(read(.shapes, [.contour]), read(.hue, .blue), digits: read(.colorsDigits, false), flames: read(.flames, .none))
+        // Avant le choix du remplissage : colorés ou non.
+        enum Old: String, CodingKey { case colorsDigits }
+        let colored = (try? decoder.container(keyedBy: Old.self).decode(Bool.self, forKey: .colorsDigits)) ?? false
+        self.init(read(.shapes, [.contour]), read(.hue, .blue), fill: read(.fill, colored ? .colors : .none),
+                  decors: read(.decors, []), flames: read(.flames, .none))
         thickness = read(.thickness, thickness); strength = read(.strength, strength); pace = read(.pace, pace)
         isDashed = read(.isDashed, isDashed); followsSpeed = read(.followsSpeed, followsSpeed)
     }
@@ -131,5 +171,56 @@ public extension DashConfig {
         return autoCodes.contains(code) ? .auto : cruiseCodes.contains(code) ? .cruise : nil
     }
 
+    func hands(_ level: Level) -> HandsEffect? {
+        let effect = level == .critical ? handsUrgent : handsFirst
+        return level == .normal || effect.shapes.isEmpty ? nil : effect
+    }
+
     func effect(_ assist: Assist) -> AssistEffect { assist == .cruise ? cruiseEffect : autoEffect }
+}
+
+/// Animation quand la voiture demande les mains sur le volant.
+public struct HandsEffect: Codable, Equatable, Sendable {
+    public enum Shape: String, Codable, CaseIterable, Sendable, Identifiable {
+        case hands, edges, contour, wave, digits, full
+        public var id: String { rawValue }
+        public var title: String {
+            switch self {
+            case .hands: return "Les mains se posent"
+            case .edges: return "Bords qui battent"
+            case .contour: return "Contour qui se vide"
+            case .wave: return "Vague montante"
+            case .digits: return "Chiffres en alerte"
+            case .full: return "Volant plein écran"
+            }
+        }
+    }
+
+    /// Cumulables ; le plein écran remplace les autres.
+    public private(set) var shapes: [Shape]
+    public var strength = Bento.Step.medium
+    public var pace = Bento.Step.medium
+
+    public init(_ shapes: [Shape], pace: Bento.Step = .medium) {
+        self.shapes = Shape.allCases.filter(shapes.contains); self.pace = pace
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decode(T.self, forKey: key)) ?? fallback }
+        self.init(read(.shapes, []), pace: read(.pace, .medium))
+        strength = read(.strength, strength)
+    }
+
+    public subscript(_ shape: Shape) -> Bool {
+        get { shapes.contains(shape) }
+        set { shapes = Shape.allCases.filter { $0 == shape ? newValue : shapes.contains($0) } }
+    }
+
+    /// Dessinée en ce moment ? Tient compte du plein écran.
+    public func draws(_ shape: Shape) -> Bool { self[shape] && (shape == .full || !self[.full]) }
+
+    /// Battements par seconde : jamais plus de 2, bien en dessous de ce qui gêne les personnes photosensibles.
+    public var beats: Double { pace == .small ? 0.6 : pace == .medium ? 1 : 1.6 }
+    public var opacity: Double { strength == .small ? 0.55 : strength == .medium ? 0.8 : 1 }
 }

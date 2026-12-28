@@ -7,7 +7,7 @@ extension ComplicationSize {
         case .small: return CGSize(width: 66, height: 88)
         case .wide: return CGSize(width: 140, height: 88)
         case .large: return CGSize(width: 140, height: 186)
-        case .text: return CGSize(width: 140, height: 64)
+        case .text, .corner: return CGSize(width: 140, height: 64)
         }
     }
 }
@@ -46,7 +46,7 @@ struct ComplicationView: View {
         switch size {
         case _ where item == .blank: Color.clear
         case .small: small
-        case .text: VStack(spacing: 0) { ValueText(reading: reading, level: level); Caption(item.title(now)) }
+        case .text, .corner: VStack(spacing: 0) { ValueText(reading: reading, level: level); Caption(item.title(now)) }
         case .wide: wide.padding(.horizontal, 12 * u)
         case .large: large.padding(.horizontal, 12 * u).padding(.vertical, 12 * u)
         }

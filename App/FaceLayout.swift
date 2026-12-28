@@ -47,7 +47,13 @@ enum FaceLayout {
                 Placed(id: SlotRef(place, i), item: slot.0.0, size: slot.0.1, rect: slot.1.offsetBy(dx: x, dy: columnTop))
             }
         }
-        return arcs + side(face.left, .left, x: leftX) + side(face.right, .right, x: rightX)
+        // Sans les jauges, le coin profite de leur place.
+        let width: CGFloat = arcs.isEmpty ? columnWidth : 92
+        let corners = face.cornerStyle == .hidden ? [] : face.corners.enumerated().map { i, item in
+            Placed(id: SlotRef(.corner, i), item: item, size: .corner,
+                   rect: CGRect(x: i == 0 ? leftX : rightX + columnWidth - width, y: 9, width: width, height: 72))
+        }
+        return arcs + corners + side(face.left, .left, x: leftX) + side(face.right, .right, x: rightX)
     }
 
     /// Deux colonnes : les rondes vont par paires, les autres prennent toute la largeur. Le tout est centré.
@@ -92,6 +98,7 @@ struct SlotContent: View {
     let placed: Placed
     let now: Snapshot
     let tiles: TileStyle
+    var corners = CornerStyle.text
     var isEditing = false
 
     var body: some View {
@@ -109,9 +116,29 @@ struct SlotContent: View {
             .frame(width: placed.rect.width * u, height: placed.rect.height * u,
                    alignment: Alignment(horizontal: alignment, vertical: .center))
             .accessibilityElement(children: .combine)
+        } else if placed.id.place == .corner {
+            corner
         } else {
             ComplicationView(item: item, size: placed.size, now: now, tiles: tiles)
         }
+    }
+
+    /// Calé sur le bord de l'écran. Une info qui n'a pas de forme ronde reste en valeur.
+    private var corner: some View {
+        let u = look.u, item = placed.item, isLeft = placed.id.index == 0
+        return Group {
+            if item == .tilt {
+                TiltView(now: now)
+            } else if corners == .round, item.sizes.contains(.small) {
+                let full = ComplicationSize.small.size, scale = placed.rect.height / full.height
+                var small = look
+                let _ = small.u *= scale
+                ComplicationView(item: item, size: .small, now: now).environment(\.look, small)
+            } else {
+                TextCell(placed: placed, now: now, face: .minimal)
+            }
+        }
+        .frame(width: placed.rect.width * u, height: placed.rect.height * u, alignment: isLeft ? .leading : .trailing)
     }
 }
 
@@ -181,10 +208,9 @@ struct FacePreview: View {
                 }
             }
             ForEach(FaceLayout.slots(face, BentoLayout(face, showsStrip: false))) { slot in
-                SlotContent(placed: slot, now: now, tiles: face.tiles)
+                SlotContent(placed: slot, now: now, tiles: face.tiles, corners: face.cornerStyle)
                     .position(x: slot.rect.midX * u, y: slot.rect.midY * u)
             }
-            if face.tilt != .hidden { CornerTilt(place: face.tilt, now: now) }
             // L'aperçu montre le contenu choisi, même quand la vitesse passera devant en roulant.
             CenterView(face: face, now: now, config: config, item: face.center)
                 .position(x: FaceLayout.center.x * u, y: FaceLayout.center.y * u)
@@ -227,19 +253,5 @@ struct FacePreview: View {
         s.journey.update(s.state)
         s.history = s.history.suffix(DashModel.historyCount)
         return s
-    }
-}
-
-struct CornerTilt: View {
-    @Environment(\.look) private var look
-    let place: TiltPlace
-    let now: Snapshot
-
-    var body: some View {
-        let u = look.u
-        TiltView(now: now)
-            .frame(width: 92 * u, height: 72 * u, alignment: place == .left ? .leading : .trailing)
-            .position(x: (place == .left ? 114 : 886) * u, y: 44 * u)
-            .allowsHitTesting(false)
     }
 }

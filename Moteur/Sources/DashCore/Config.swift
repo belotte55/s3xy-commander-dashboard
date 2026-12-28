@@ -1,6 +1,6 @@
 import Foundation
 
-public enum ComplicationSize: String, Codable, Sendable { case small, wide, large, text }
+public enum ComplicationSize: String, Codable, Sendable { case small, wide, large, text, corner }
 
 public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable {
     case battery, range, pedal, regenMax, cells, rearMotor, frontMotor, outside, auxVolts
@@ -18,14 +18,15 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
 
     public var id: String { rawValue }
 
-    /// Tailles possibles ; `.text` pour les infos qui tiennent en une valeur.
+    /// Tailles possibles ; `.text` pour les infos qui tiennent en une valeur. Un coin accepte les mêmes, et l'inclinaison.
     public var sizes: [ComplicationSize] {
         switch self {
+        case .tilt: return drawnSizes + [.corner]
         case .battery, .range, .pedal, .regenMax, .cells, .rearMotor, .frontMotor, .outside, .auxVolts, .power, .packVolts,
              .consumption, .clock, .arrival, .trip, .chargePower, .chargeTo80, .per100, .nextTurn, .trend, .chargeAdded,
              .realRange, .powerAvailable, .gforce, .cost, .month, .cellBalance, .regenTrip, .regenLifetime,
              .handsOn, .autopilot, .brakes, .torqueSplit, .coolant, .fastCharge, .fan, .volume, .songProgress,
-             .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return drawnSizes + [.text]
+             .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return drawnSizes + [.text, .corner]
         default: return drawnSizes
         }
     }
@@ -147,11 +148,12 @@ public enum Appearance: String, Codable, CaseIterable, Sendable { case auto, day
 
 /// Contenu du cercle central.
 public enum CenterItem: String, Codable, CaseIterable, Sendable, Identifiable {
-    case speed, trip, battery, charge, chargeLevel, clock
+    case speed, navigation, trip, battery, charge, chargeLevel, clock
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .speed: return "Vitesse"
+        case .navigation: return "Navigation"
         case .trip: return "Trajet"
         case .battery: return "Batterie"
         case .charge: return "Charge : puissance"
@@ -161,15 +163,40 @@ public enum CenterItem: String, Codable, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// Place de l'inclinaison dans les coins du haut.
-public enum TiltPlace: String, Codable, CaseIterable, Sendable, Identifiable {
-    case hidden, left, right
+/// Prochain virage au centre de l'écran.
+public struct CenterNavigation: Codable, Equatable, Sendable {
+    public enum When: String, Codable, CaseIterable, Sendable, Identifiable {
+        case always, near
+        public var id: String { rawValue }
+        public var title: String { self == .always ? "Tout le trajet" : "À l'approche d'un virage" }
+    }
+
+    /// Le reste du temps, le centre montre la vitesse.
+    public var when = When.always
+    public var showsSpeed = true
+    public var showsRoad = true
+    /// Manœuvre d'après, en petit.
+    public var showsFollowing = true
+
+    public init() {}
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func read<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decode(T.self, forKey: key)) ?? fallback }
+        when = read(.when, when); showsSpeed = read(.showsSpeed, showsSpeed)
+        showsRoad = read(.showsRoad, showsRoad); showsFollowing = read(.showsFollowing, showsFollowing)
+    }
+}
+
+/// Dessin des infos dans les coins du haut, en style classique.
+public enum CornerStyle: String, Codable, CaseIterable, Sendable, Identifiable {
+    case text, round, hidden
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .hidden: return "Masquée"
-        case .left: return "En haut à gauche"
-        case .right: return "En haut à droite"
+        case .text: return "Valeurs"
+        case .round: return "Rondes"
+        case .hidden: return "Masqués"
         }
     }
 }
@@ -214,7 +241,7 @@ public enum RingItem: String, Codable, CaseIterable, Sendable, Identifiable {
 
 public struct SlotRef: Hashable, Sendable, Identifiable {
     public var id: SlotRef { self }
-    public enum Place: Hashable, Sendable { case arc, left, right, text }
+    public enum Place: Hashable, Sendable { case arc, left, right, text, corner }
     public var place: Place
     public var index: Int
     public init(_ place: Place, _ index: Int) { self.place = place; self.index = index }
@@ -231,7 +258,10 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     public var right: Side
     /// Haut gauche, haut droite, bas gauche, bas droite.
     public private(set) var arcs: [Complication]
-    public var tilt = TiltPlace.hidden
+    /// Coins du haut en style classique : gauche, droite.
+    public private(set) var corners: [Complication] = [.blank, .blank]
+    public var cornerStyle = CornerStyle.text
+    public var navigation = CenterNavigation()
     public var tiles = TileStyle.filled
     public var arcStyle = ArcStyle.full
     public var ring = RingItem.power
@@ -245,11 +275,12 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     public static let defaultTexts: [Complication] = [.battery, .range, .nextTurn, .power, .per100, .cells]
 
     public init(_ name: String, center: CenterItem = .speed, left: Side, right: Side,
-                arcs: [Complication] = [.battery, .range, .regenMax, .pedal], tilt: TiltPlace = .hidden,
+                arcs: [Complication] = [.battery, .range, .regenMax, .pedal], corners: [Complication] = [.blank, .blank],
                 tiles: TileStyle = .filled, arcStyle: ArcStyle = .full, ring: RingItem = .power) {
         self.name = name; self.center = center; self.left = left; self.right = right
         self.arcs = arcs.count == 4 ? arcs : [.battery, .range, .regenMax, .pedal]
-        self.tilt = tilt; self.tiles = tiles; self.arcStyle = arcStyle; self.ring = ring
+        if corners.count == 2 { self.corners = corners }
+        self.tiles = tiles; self.arcStyle = arcStyle; self.ring = ring
     }
 
     public init(from decoder: Decoder) throws {
@@ -258,7 +289,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
                   center: (try? c.decode(CenterItem.self, forKey: .center)) ?? .speed,
                   left: try c.decode(Side.self, forKey: .left), right: try c.decode(Side.self, forKey: .right),
                   arcs: (try? c.decode([Complication].self, forKey: .arcs)) ?? [],
-                  tilt: (try? c.decode(TiltPlace.self, forKey: .tilt)) ?? .hidden,
+                  corners: try Self.corners(from: decoder),
                   tiles: (try? c.decode(TileStyle.self, forKey: .tiles)) ?? .filled,
                   arcStyle: (try? c.decode(ArcStyle.self, forKey: .arcStyle)) ?? .full,
                   ring: (try? c.decode(RingItem.self, forKey: .ring)) ?? .power)
@@ -268,8 +299,19 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         bento = (try? c.decode(Bento.self, forKey: .bento)) ?? Bento()
         options = (try? c.decode(StyleOptions.self, forKey: .options)) ?? StyleOptions()
         showsAssist = (try? c.decode(Bool.self, forKey: .showsAssist)) ?? true
+        cornerStyle = (try? c.decode(CornerStyle.self, forKey: .cornerStyle)) ?? .text
+        navigation = (try? c.decode(CenterNavigation.self, forKey: .navigation)) ?? CenterNavigation()
         let saved = (try? c.decode([Complication].self, forKey: .texts)) ?? []
         if saved.count == Face.defaultTexts.count { texts = saved }
+    }
+
+    /// Avant les coins au choix, seule l'inclinaison pouvait s'y mettre.
+    private static func corners(from decoder: Decoder) throws -> [Complication] {
+        enum Old: String, CodingKey { case tilt }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let saved = try? c.decode([Complication].self, forKey: .corners), saved.allSatisfy({ $0.sizes.contains(.corner) }) { return saved }
+        let tilt = try? decoder.container(keyedBy: Old.self).decode(String.self, forKey: .tilt)
+        return [tilt == "left" ? .tilt : .blank, tilt == "right" ? .tilt : .blank]
     }
 
     // MARK: Emplacements
@@ -278,6 +320,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         switch slot.place {
         case .arc: return arcs.indices.contains(slot.index) ? .small : nil
         case .text: return texts.indices.contains(slot.index) ? .text : nil
+        case .corner: return corners.indices.contains(slot.index) ? .corner : nil
         case .left: return left.layout.slots.indices.contains(slot.index) ? left.layout.slots[slot.index] : nil
         case .right: return right.layout.slots.indices.contains(slot.index) ? right.layout.slots[slot.index] : nil
         }
@@ -288,6 +331,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         switch slot.place {
         case .arc: return arcs[slot.index]
         case .text: return texts[slot.index]
+        case .corner: return corners[slot.index]
         case .left: return left.items[slot.index]
         case .right: return right.items[slot.index]
         }
@@ -304,6 +348,10 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
             guard texts.indices.contains(slot.index), item.sizes.contains(.text) else { return }
             if item != .blank, let other = texts.firstIndex(of: item) { texts[other] = texts[slot.index] }
             texts[slot.index] = item
+        case .corner:
+            guard corners.indices.contains(slot.index), item.sizes.contains(.corner) else { return }
+            if item != .blank, let other = corners.firstIndex(of: item) { corners[other] = corners[slot.index] }
+            corners[slot.index] = item
         case .left: left.set(item, at: slot.index)
         case .right: right.set(item, at: slot.index)
         }
@@ -325,6 +373,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         switch slot.place {
         case .arc: arcs[slot.index] = item
         case .text: texts[slot.index] = item
+        case .corner: corners[slot.index] = item
         case .left: left.replace(item, at: slot.index)
         case .right: right.replace(item, at: slot.index)
         }
@@ -332,7 +381,8 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
 
     /// Reprend la composition d'un modèle, sans changer de nom ni d'identité.
     public mutating func apply(_ model: Face) {
-        center = model.center; left = model.left; right = model.right; arcs = model.arcs; tilt = model.tilt
+        center = model.center; left = model.left; right = model.right; arcs = model.arcs; corners = model.corners
+        cornerStyle = model.cornerStyle; navigation = model.navigation
         tiles = model.tiles; arcStyle = model.arcStyle; ring = model.ring
         style = model.style; bento = model.bento; texts = model.texts; options = model.options
     }
@@ -344,9 +394,17 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     }
 
     /// Contenu du centre à afficher. Hors de P, la vitesse passe devant si `keepsSpeed` est actif.
+    /// La navigation est faite pour rouler : elle reste, et montre elle-même la vitesse.
     public func center(_ s: CarState, keepsSpeed: Bool) -> CenterItem {
         let driving = (s.speed ?? 0) > 0 || (s.gear.map { $0 != "P" } ?? false)
-        return keepsSpeed && driving ? .speed : center
+        return keepsSpeed && driving && center != .navigation ? .speed : center
+    }
+
+    /// De même, avec la vitesse à la place de la navigation tant qu'il n'y a pas de virage à montrer.
+    public func center(_ now: Snapshot) -> CenterItem {
+        let item = center(now.state, keepsSpeed: now.config.keepsSpeed)
+        guard item == .navigation else { return item }
+        return (navigation.when == .always ? now.turn : now.announced) == nil ? .speed : item
     }
 
     // MARK: Modèles
@@ -359,7 +417,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
         right: Side(.largeWide, [.powerCurve, .clock]), arcs: [.battery, .range, .outside, .pedal])
     public static let travel = Face("Voyage",
         left: Side(.largeWide, [.realRange, .journey]), right: Side(.largeWide, [.media, .trend]),
-        arcs: [.battery, .range, .cells, .outside])
+        arcs: [.battery, .range, .cells, .outside], corners: [.turnDistance, .arrivalTime])
     public static let sport = Face("Sport",
         left: Side(.largeWide, [.gforce, .power]), right: Side(.largeTwoSmall, [.powerCurve, .rearMotor, .frontMotor]),
         arcs: [.battery, .powerAvailable, .regenMax, .pedal])
@@ -372,7 +430,7 @@ public struct Face: Codable, Equatable, Sendable, Identifiable {
     public static let minimal = Face("Minimal", left: Side(.empty), right: Side(.empty))
     public static let mountain = Face("Montagne",
         left: Side(.threeWide, [.tilt, .power, .outside]),
-        right: Side(.largeTwoSmall, [.powerCurve, .cells, .rearMotor]), tilt: .right)
+        right: Side(.largeTwoSmall, [.powerCurve, .cells, .rearMotor]), corners: [.altitude, .tilt])
     public static let parkedDefault = Face("Stationnement", center: .trip,
         left: Side(.largeTwoSmall, [.car, .outside, .auxVolts]),
         right: Side(.largeWide, [.batteryDetail, .clock]), arcs: [.battery, .range, .cells, .rearMotor])
@@ -575,7 +633,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
     /// Mètres à partir desquels la jauge « Avant virage » commence à se vider.
     public var turnGauge = 1000
     public var cruiseEffect = AssistEffect([.contour], .blue)
-    public var autoEffect = AssistEffect([.contour], .rainbow, digits: true, flames: .medium)
+    public var autoEffect = AssistEffect([.contour], .rainbow, fill: .colors, flames: .medium)
     /// Codes de `CarState.autopilot`. Régulateur : inconnu tant qu'il n'a pas été relevé en voiture.
     public var cruiseCodes: [Int] = []
     public var autoCodes = [3, 4, 5]
@@ -626,6 +684,9 @@ public struct DashConfig: Codable, Equatable, Sendable {
     public var handsOnPlays = false
     public var handsOnVibrates = false
     public var handsOnEarly = false
+    /// Première demande, puis demande urgente.
+    public var handsFirst = HandsEffect([.hands, .edges])
+    public var handsUrgent = HandsEffect([.full], pace: .large)
     public var climbFollowsTrip = true
     public var compassStyle = CompassStyle.letters
     /// Note dans le journal les valeurs à confirmer.
@@ -648,7 +709,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
         case homePrice, fastPrice, currency, lossPercent, tripPause, gScale
         case usesMaps, peaksFollowTrip, orangeOver, redOver, transition, loopsPages
         case lampPlace, lamps, showsLampsOff, colorsLamps
-        case scales, regenInPercent, handsOnBanner, handsOnPlays, handsOnVibrates, handsOnEarly
+        case scales, regenInPercent, handsOnBanner, handsOnPlays, handsOnVibrates, handsOnEarly, handsFirst, handsUrgent
         case climbFollowsTrip, compassStyle, notesRawValues, turnGauge
         case cruiseEffect, autoEffect, cruiseCodes, autoCodes, assistWarns
         case showsTurns // avant le choix de la place
@@ -701,6 +762,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
         scales = read(.scales, [:]); regenInPercent = read(.regenInPercent, false)
         handsOnBanner = read(.handsOnBanner, true); handsOnPlays = read(.handsOnPlays, false)
         handsOnVibrates = read(.handsOnVibrates, false); handsOnEarly = read(.handsOnEarly, false)
+        handsFirst = read(.handsFirst, handsFirst); handsUrgent = read(.handsUrgent, handsUrgent)
         climbFollowsTrip = read(.climbFollowsTrip, true); compassStyle = read(.compassStyle, .letters)
         notesRawValues = read(.notesRawValues, true)
         // Une seule fois : l'ancien écran de charge, s'il n'a jamais été personnalisé, laisse place au nouveau.
@@ -725,6 +787,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
         try c.encode(scales, forKey: .scales); try c.encode(regenInPercent, forKey: .regenInPercent)
         try c.encode(handsOnBanner, forKey: .handsOnBanner); try c.encode(handsOnPlays, forKey: .handsOnPlays)
         try c.encode(handsOnVibrates, forKey: .handsOnVibrates); try c.encode(handsOnEarly, forKey: .handsOnEarly)
+        try c.encode(handsFirst, forKey: .handsFirst); try c.encode(handsUrgent, forKey: .handsUrgent)
         try c.encode(climbFollowsTrip, forKey: .climbFollowsTrip); try c.encode(compassStyle, forKey: .compassStyle)
         try c.encode(notesRawValues, forKey: .notesRawValues); try c.encode(turnGauge, forKey: .turnGauge)
         try c.encode(cruiseEffect, forKey: .cruiseEffect); try c.encode(autoEffect, forKey: .autoEffect)

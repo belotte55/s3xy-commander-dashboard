@@ -39,6 +39,10 @@ final class DashModel {
     /// Aide en marche, ou montrée depuis Réglages.
     private(set) var assist: Assist?
     private(set) var isPreviewingAssist = false
+    /// Demande de la voiture, ou montrée depuis Réglages. À part de `now` : ne change qu'avec la demande.
+    private(set) var hands = Level.normal
+    private(set) var isPreviewingHands = false
+    @ObservationIgnored private var handsPreviewTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
     private(set) var lightsOn = false
     @ObservationIgnored private var carLog = LogStore.load()
@@ -139,6 +143,7 @@ final class DashModel {
         announcer = TurnAnnouncer(); alerts = AlertEngine(); night = NightDetector()
         alert = nil; isDimmed = false; lightsOn = false
         rawNotes = RawNotes(); handsOnAlert = nil; handsOnLevel = .normal
+        hands = .normal; isPreviewingHands = false; handsPreviewTask?.cancel()
         simulationTime = 0; assist = nil; isPreviewingAssist = false; previewTask?.cancel()
         if source == .simulation { now.journey = Simulation.journey; simulatedLog = Simulation.log(now: Date()) }
         page = config.enabledPage(near: lastFace)
@@ -269,8 +274,22 @@ final class DashModel {
         }
     }
 
+    func previewHands(_ level: Level) {
+        endEditing()
+        hands = level; isPreviewingHands = true
+        handsPreviewTask?.cancel()
+        handsPreviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.isPreviewingHands = false }
+        }
+    }
+
     private func updateHandsOn() {
         let level = now.handsOnLevel, message = now.handsOnMessage
+        let shownLevel = message == nil ? Level.normal : level
+        // Une vraie demande passe avant l'aperçu.
+        if isPreviewingHands, shownLevel != .normal, source == .car { isPreviewingHands = false }
+        if !isPreviewingHands, hands != shownLevel { hands = shownLevel }
         if level != handsOnLevel {
             if message != nil, level == .critical || handsOnLevel == .normal {
                 if config.handsOnPlays { player.play(config.alertSound) }

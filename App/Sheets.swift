@@ -1,57 +1,95 @@
 import SwiftUI
 import DashCore
 
-/// Choix d'une complication, avec un aperçu en direct.
+/// Choix d'une complication. La recherche ne lit aucune donnée en direct : seule la grille se redessine.
 struct PickerView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     let model: DashModel
     let slot: SlotRef
+    @State private var query = ""
+
+    private var title: String {
+        switch slot.place {
+        case .arc: return "Choisir la jauge"
+        case .text: return "Choisir l'info"
+        case .corner: return "Choisir l'info du coin"
+        case .left, .right: return "Choisir la complication"
+        }
+    }
 
     var body: some View {
         let look = Look(u: 0.9, dark: scheme == .dark, mode: model.config.colorMode, accent: model.config.accent)
-        let size = model.face.size(slot) ?? .small, current = model.face.item(slot)
-        return NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: size == .small ? 100 : 145), spacing: 14)], spacing: 14) {
-                    ForEach(Complication.choices(size)) { item in
-                        Button { choose(item) } label: {
-                            VStack(spacing: 8) {
-                                if size == .text {
-                                    TextCell(placed: Placed(id: slot, item: item, size: size, rect: CGRect(x: 0, y: 0, width: 130, height: 64)),
-                                             now: model.now, face: .ribbon, isEditing: true)
-                                } else {
-                                    ComplicationView(item: item, size: size, now: model.now, tiles: model.face.tiles)
-                                }
-                                Text(item.title).font(.footnote).foregroundStyle(look.text)
-                            }
-                            .padding(10)
-                            .frame(maxWidth: .infinity)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 16)
-                                    .strokeBorder(item == current ? look.text : look.line, lineWidth: item == current ? 2 : 1)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .accessibilityAddTraits(item == current ? .isSelected : [])
-                    }
-                }
-                .padding()
-            }
-            .background(look.background)
-            .navigationTitle(slot.place == .arc ? "Choisir la jauge" : slot.place == .text ? "Choisir l'info" : "Choisir la complication")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
+        NavigationStack {
+            PickerGrid(model: model, slot: slot, query: query) { dismiss() }
+                .background(look.background)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Rechercher")
+                .autocorrectionDisabled()
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
         }
         .environment(\.look, look)
+    }
+}
+
+/// Aperçus en direct des complications trouvées.
+private struct PickerGrid: View {
+    @Environment(\.look) private var look
+    let model: DashModel
+    let slot: SlotRef
+    let query: String
+    let close: () -> Void
+
+    var body: some View {
+        let size = model.face.size(slot) ?? .small, current = model.face.item(slot)
+        let all = Complication.choices(size), found = all.filter { $0.matches(query) }
+        // Ce qui existe mais ne tient pas ici : le dire évite de croire que ça manque.
+        let elsewhere = query.isEmpty ? [] : Complication.allCases.filter { !all.contains($0) && $0.matches(query) }
+        ScrollView {
+            if found.isEmpty { ContentUnavailableView.search(text: query) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: size == .small ? 100 : 145), spacing: 14)], spacing: 14) {
+                ForEach(found) { item in
+                    Button { choose(item) } label: {
+                        VStack(spacing: 8) {
+                            preview(item, size)
+                            Text(item.title).font(.footnote).foregroundStyle(look.text)
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(item == current ? look.text : look.line, lineWidth: item == current ? 2 : 1)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(item == current ? .isSelected : [])
+                }
+            }
+            .padding()
+            if !elsewhere.isEmpty {
+                Text("Pour un emplacement d'une autre taille : \(elsewhere.map(\.title).formatted(.list(type: .and).locale(Locale(identifier: "fr_FR"))))")
+                    .font(.footnote).foregroundStyle(look.muted).padding(.horizontal).padding(.bottom)
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+    }
+
+    @ViewBuilder private func preview(_ item: Complication, _ size: ComplicationSize) -> some View {
+        let placed = Placed(id: slot, item: item, size: size, rect: CGRect(x: 0, y: 0, width: 130, height: size == .corner ? 72 : 64))
+        switch size {
+        case .text: TextCell(placed: placed, now: model.now, face: .ribbon, isEditing: true)
+        case .corner: SlotContent(placed: placed, now: model.now, tiles: .plain, corners: model.face.cornerStyle, isEditing: true)
+        default: ComplicationView(item: item, size: size, now: model.now, tiles: model.face.tiles)
+        }
     }
 
     private func choose(_ item: Complication) {
         model.edit { $0.set(item, at: slot) }
         model.askLocation(for: item)
-        dismiss()
+        close()
     }
 }
 
@@ -175,13 +213,14 @@ struct SettingsView: View {
                     if model.config.turnPlace != .hidden {
                         choice("Moment", $model.config.turnLead, TurnLead.allCases, \.title)
                     }
-                    Picker("Jauge « Avant virage » pleine à", selection: $model.config.turnGauge) {
+                    Picker("Jauge « Distance virage » pleine à", selection: $model.config.turnGauge) {
                         ForEach(DashConfig.turnGauges, id: \.self) { Text($0 < 1000 ? "\($0) m" : "\($0 / 1000) km").tag($0) }
                     }
                 } header: { Text("Navigation") } footer: {
                     Text("La voiture donne la destination, pas les virages. L'app calcule donc sa propre route : ta position et ta destination sont envoyées à Apple, et la flèche peut différer de l'écran de la Tesla. « Grand » remplace les infos de ce côté pendant l'approche.")
                 }
                 Section {
+                    NavigationLink("Animations") { HandsSettings(model: model) { dismiss() } }
                     Toggle("Bandeau", isOn: $model.config.handsOnBanner)
                     Toggle("Son", isOn: $model.config.handsOnPlays)
                     Toggle("Vibration", isOn: $model.config.handsOnVibrates)

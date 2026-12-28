@@ -68,6 +68,7 @@ struct FaceGallery: View {
 
     private func note(_ face: Face) -> (text: String, warns: Bool)? {
         guard face.center != .speed else { return nil }
+        if face.center == .navigation { return ("Vitesse seule sans virage à venir", false) }
         return model.config.keepsSpeed ? ("Vitesse au centre en roulant", false) : ("Sans vitesse : à l'arrêt seulement", true)
     }
 

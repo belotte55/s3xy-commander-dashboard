@@ -64,7 +64,11 @@ struct TextCell: View {
     private var u: CGFloat { look.u }
     private var item: Complication { placed.item }
 
+    /// Dans un coin, même présentation que les jauges voisines : valeur puis titre.
+    private var isCorner: Bool { placed.id.place == .corner }
+
     private var alignment: HorizontalAlignment {
+        if isCorner { return placed.id.index == 0 ? .leading : .trailing }
         switch face.style {
         case .halo: return placed.id.index % 2 == 0 ? .leading : .trailing
         case .city: return .center
@@ -77,6 +81,8 @@ struct TextCell: View {
         Group {
             if item == .blank {
                 if isEditing { Caption("Vide") } else { Color.clear }
+            } else if isCorner {
+                VStack(alignment: alignment, spacing: 0) { value; Caption(title) }
             } else if face.style == .poster {
                 HStack(spacing: 10 * u) {
                     Caption(title)
@@ -97,7 +103,10 @@ struct TextCell: View {
     }
 
     private var title: String {
-        guard item == .nextTurn else { return item.title(now) }
+        guard item == .nextTurn else {
+            let title = item.title(now)
+            return isCorner && title == item.title ? item.shortTitle : title
+        }
         return now.turn.map { $0.road.isEmpty ? $0.maneuver.title : $0.road } ?? item.title
     }
 
@@ -107,17 +116,28 @@ struct TextCell: View {
             TimelineView(.everyMinute) { text($0.date.formatted(.dateTime.hour().minute())) }
         case .nextTurn:
             HStack(spacing: 6 * u) {
-                if let turn = now.turn {
-                    Image(systemName: turn.maneuver.symbol).font(.system(size: 24 * u, weight: .semibold)).foregroundStyle(look.color(.trip))
-                }
+                arrow
                 text(now.turn?.distanceText ?? Reading.missing)
             }
-        default: ValueText(reading: item.reading(now), size: 32, level: now.level(item))
+        case .turnDistance where isCorner:
+            HStack(spacing: 5 * u) {
+                arrow
+                ValueText(reading: item.reading(now), size: points)
+            }
+        default: ValueText(reading: item.reading(now), size: points, level: now.level(item))
+        }
+    }
+
+    private var points: CGFloat { isCorner ? 28 : 32 }
+
+    @ViewBuilder private var arrow: some View {
+        if let turn = now.turn {
+            Image(systemName: turn.maneuver.symbol).font(.system(size: points * 0.75 * u, weight: .semibold)).foregroundStyle(look.color(.trip))
         }
     }
 
     private func text(_ string: String) -> some View {
-        Text(string).font(.system(size: 32 * u, weight: .medium)).monospacedDigit().foregroundStyle(look.text)
+        Text(string).font(.system(size: points * u, weight: .medium)).monospacedDigit().foregroundStyle(look.text)
             .lineLimit(1).minimumScaleFactor(0.6)
     }
 }

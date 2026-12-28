@@ -86,6 +86,7 @@ struct EditPanel: View, Equatable {
     @ViewBuilder private func freeMenu(_ style: FaceStyle) -> some View {
         option("Nombre d'infos", style.counts, { $0 == 0 ? "Aucune" : "\($0) infos" }, get: { $0.textCount }) { $0.options.count = $1 }
         choice("Contenu du centre", CenterItem.allCases, \.title, \.center) { $0.center = $1 }
+        navigationMenu
         choice("Taille de la vitesse", Bento.SpeedSize.allCases, \.title, \.options.speed) { $0.options.speed = $1 }
         if style == .poster || style == .duo || style == .city {
             choice("Place de la vitesse", StyleOptions.Place.allCases, \.title, \.options.place) { $0.options.place = $1 }
@@ -142,6 +143,7 @@ struct EditPanel: View, Equatable {
         choice("Bande du bas", Bento.Strip.allCases, \.title, \.bento.strip) { $0.bento.strip = $1 }
         Menu("Centre") {
             choice("Contenu", CenterItem.allCases, \.title, \.center) { $0.center = $1 }
+            navigationMenu
             choice("Taille de la vitesse", Bento.SpeedSize.allCases, \.title, \.bento.speed) { $0.bento.speed = $1 }
             choice("Jauge", RingItem.allCases, \.lineTitle, \.ring) { $0.ring = $1 }
             step("Épaisseur de la jauge", Self.thickness, \.gauge)
@@ -170,10 +172,30 @@ struct EditPanel: View, Equatable {
         choice("Côté droit", SideLayout.allCases, \.title, { $0.right.layout }) { $0.right.change(to: $1) }
         Divider()
         choice("Centre", CenterItem.allCases, \.title, \.center) { $0.center = $1 }
+        navigationMenu
         choice("Anneau", RingItem.allCases, \.title, \.ring) { $0.ring = $1 }
         choice("Arcs", ArcStyle.allCases, \.title, \.arcStyle) { $0.arcStyle = $1 }
         choice("Fond des infos", TileStyle.allCases, \.title, \.tiles) { $0.tiles = $1 }
-        choice("Inclinaison", TiltPlace.allCases, \.title, \.tilt) { $0.tilt = $1 }
+        choice("Coins du haut", CornerStyle.allCases, \.title, \.cornerStyle) { $0.cornerStyle = $1 }
+    }
+
+    @ViewBuilder private var navigationMenu: some View {
+        if model.face.center == .navigation {
+            Menu("Navigation au centre") {
+                choice("Afficher", CenterNavigation.When.allCases, \.title, \.navigation.when) { $0.navigation.when = $1 }
+                navigationToggle("Vitesse", \.showsSpeed)
+                navigationToggle("Rue ou sortie", \.showsRoad)
+                navigationToggle("Manœuvre suivante", \.showsFollowing)
+                Divider()
+                Toggle("Calculer les virages avec Plans", isOn: Binding(get: { model.usesMaps }, set: { model.usesMaps = $0 }))
+                    .menuActionDismissBehavior(.disabled)
+            }
+        }
+    }
+
+    private func navigationToggle(_ title: String, _ key: WritableKeyPath<CenterNavigation, Bool>) -> some View {
+        Toggle(title, isOn: Binding(get: { model.face.navigation[keyPath: key] }, set: { new in model.edit { $0.navigation[keyPath: key] = new } }))
+            .menuActionDismissBehavior(.disabled)
     }
 
     private func choice<T: Hashable & Identifiable>(_ title: String, _ all: [T], _ name: KeyPath<T, String>,

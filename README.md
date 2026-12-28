@@ -20,8 +20,10 @@ It reads live data from an Enhauto S3XY Commander over Bluetooth, and never send
 ## Highlights
 
 - **Seven view styles**: Classic, Bento, Halo, Ribbon, Poster, Duo and City, each with its own options.
-- **Driver-assist animation**: a glowing outline, a road and lane lines over any view while cruise control or Autopilot is active, plus rainbow speed digits with flames. Mix them freely and set color, strength, width and speed.
-- **Complications, like on an Apple Watch**: pick what goes where, in round, wide, large or text form.
+- **Driver-assist animation**: a glowing outline, a road and lane lines over any view while cruise control or Autopilot is active, plus speed digits in color, neon, liquid or shine, with flames, sparks, waves, a speed trail and more. Mix them freely and set color, strength, width and speed.
+- **Hands-on-wheel alert**: six animations, from pulsing edges to a full-screen steering wheel, chosen separately for the first request and the urgent one.
+- **Complications, like on an Apple Watch**: pick what goes where, in round, wide, large or text form. The picker has a search field, and the Classic view has a slot in each top corner.
+- **Navigation in the center**: next turn, distance and street, with the speed and the limit right below.
 - **As many views as you like**: swipe between them, or swipe up to reorder, duplicate, disable or delete them.
 - **Automatic screens** for parking and charging.
 - **Day and night looks**, in black and white, a single color, or one color per type of data.

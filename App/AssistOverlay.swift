@@ -10,8 +10,8 @@ struct AssistOverlay: View {
         let face = model.face, shown = model.isEditing || model.showsOverview || !face.showsAssist ? nil : model.assist
         ZStack {
             if let shown, !model.config.effect(shown).shapes.isEmpty {
-                Group {
-                    if let panel { split(shown, panel) } else { drawing(shown) }
+                Blended(model: model) {
+                    AssistDrawing(model: model, effect: model.config.effect(shown), isHalo: model.face.style == .halo)
                 }
                 .id(shown)
                 .transition(.opacity)
@@ -22,12 +22,22 @@ struct AssistOverlay: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+}
 
-    /// Sur fond noir le texte blanc reste blanc, sur fond blanc le texte noir reste noir.
-    private func drawing(_ assist: Assist, inverted: Bool = false) -> some View {
+/// Mélange un dessin à la vue. Sur fond noir le texte blanc reste blanc, sur fond blanc le texte noir reste noir.
+struct Blended<Content: View>: View {
+    @Environment(\.look) private var look
+    let model: DashModel
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if let panel { split(panel) } else { drawing() }
+    }
+
+    private func drawing(inverted: Bool = false) -> some View {
         var inner = look
         if inverted { inner.dark.toggle() }
-        return AssistDrawing(model: model, effect: model.config.effect(assist), isHalo: model.face.style == .halo)
+        return content()
             .environment(\.look, inner)
             .compositingGroup()
             .blendMode(inner.dark ? .screen : .multiply)
@@ -40,14 +50,32 @@ struct AssistOverlay: View {
         return StyleLayout(face, focused: model.focused, turnRight: model.config.turnPlace == .right).panel
     }
 
-    private func split(_ assist: Assist, _ panel: CGRect) -> some View {
+    private func split(_ panel: CGRect) -> some View {
         let u = look.u, right = panel.minX > 0
         // Déborde côté écran, pour couvrir aussi le bord.
         let zone = CGRect(x: (right ? panel.minX : -40) * u, y: -40 * u, width: (panel.width + 40) * u, height: 543 * u)
         let rest = CGRect(x: (right ? -40 : panel.maxX) * u, y: -40 * u, width: (1040 - panel.width) * u, height: 543 * u)
         return ZStack {
-            drawing(assist).mask { Path(rest) }
-            drawing(assist, inverted: true).mask { Path(zone) }
+            drawing().mask { Path(rest) }
+            drawing(inverted: true).mask { Path(zone) }
+        }
+    }
+}
+
+/// L'alerte d'angle mort garde son bord pour elle.
+struct BlindSpotGap: ViewModifier {
+    @Environment(\.look) private var look
+    let model: DashModel
+
+    func body(content: Content) -> some View {
+        let state = model.now.state, isOn = model.config.showsBlindSpot
+        content.mask {
+            HStack(spacing: 0) {
+                Color.black.opacity(isOn && state.blindLeft ? 0 : 1).frame(width: 150 * look.u)
+                Color.black
+                Color.black.opacity(isOn && state.blindRight ? 0 : 1).frame(width: 150 * look.u)
+            }
+            .padding(-40 * look.u)
         }
     }
 }
@@ -64,14 +92,17 @@ private struct AssistDrawing: View {
         let state = model.now.state, config = model.config
         // La demande de la voiture passe avant la décoration.
         let alert = config.assistWarns ? look.color(model.now.handsOnLevel) : nil
-        let hidesLeft = config.showsBlindSpot && state.blindLeft, hidesRight = config.showsBlindSpot && state.blindRight
+        // Le contour de l'alerte prend la place de celui de l'aide.
+        let hands = config.hands(model.hands), shapes = [AssistEffect.Shape.road, .lane, .contour].filter {
+            effect[$0] && !($0 == .contour && hands?.draws(.contour) == true)
+        }
         TimelineView(.animation(minimumInterval: 1 / 30, paused: isStill)) { time in
             let _ = clock.advance(to: time.date, rate: effect.rate(speed: model.isPreviewingAssist ? nil : state.speed))
             let phase = clock.phase
             Canvas { context, _ in
                 let paint = AssistPaint(effect: effect, look: look, alert: alert, phase: phase)
                 // La route d'abord, le contour par-dessus.
-                for shape in [AssistEffect.Shape.road, .lane, .contour] where effect[shape] {
+                for shape in shapes {
                     // Sur le calque entier, pas trait par trait : les raccords se verraient.
                     var whole = context
                     whole.opacity = alert == nil || shape == .road ? effect.opacity(shape) : 1
@@ -85,14 +116,7 @@ private struct AssistDrawing: View {
                 }
             }
         }
-        // L'alerte d'angle mort garde son bord pour elle.
-        .mask {
-            HStack(spacing: 0) {
-                Color.black.opacity(hidesLeft ? 0 : 1).frame(width: 110 * look.u)
-                Color.black
-                Color.black.opacity(hidesRight ? 0 : 1).frame(width: 110 * look.u)
-            }
-        }
+        .modifier(BlindSpotGap(model: model))
     }
 
     // MARK: - Contour
@@ -195,9 +219,14 @@ struct AssistPaint {
         return Color(red: base + (Double(hue.red) - base) * k, green: base + (Double(hue.green) - base) * k, blue: base + (Double(hue.blue) - base) * k)
     }
 
+    /// Couleur franche, qui ne s'éteint pas.
+    func solid(_ at: Double) -> Color {
+        effect.hue == .rainbow && alert == nil ? color(at) : Color(red: Double(hue.red), green: Double(hue.green), blue: Double(hue.blue))
+    }
+
     /// Flammes : décalées des chiffres, pour s'en détacher.
     func flame(_ x: Double) -> Color {
-        effect.hue == .rainbow && alert == nil ? color(x * 0.8 - phase + 0.18) : Color(red: Double(hue.red), green: Double(hue.green), blue: Double(hue.blue))
+        solid(x * 0.8 - phase + 0.18)
     }
 
     private func faded(_ red: Double, _ green: Double, _ blue: Double, _ k: Double) -> Color {
@@ -235,7 +264,13 @@ struct AssistSettings: View {
     private func section(_ assist: Assist, _ effect: Binding<AssistEffect>) -> some View {
         Section(assist.title) {
             ForEach(AssistEffect.Shape.allCases) { Toggle($0.title, isOn: effect[$0]) }
-            Toggle("Chiffres de la vitesse colorés", isOn: effect.colorsDigits)
+            choice("Chiffres de la vitesse", effect.fill, AssistEffect.Fill.allCases, \.title)
+            LabeledContent("Autour des chiffres") {
+                Menu(effect.wrappedValue.decors.isEmpty ? "Rien" : effect.wrappedValue.decors.map(\.title).joined(separator: ", ")) {
+                    ForEach(AssistEffect.Decor.allCases) { Toggle($0.title, isOn: effect[$0]) }
+                        .menuActionDismissBehavior(.disabled)
+                }
+            }
             choice("Flammes sur la vitesse", effect.flames, AssistEffect.Flames.allCases, \.title)
             if !effect.wrappedValue.isEmpty {
                 choice("Couleur", effect.hue, AssistEffect.Hue.allCases, \.title)

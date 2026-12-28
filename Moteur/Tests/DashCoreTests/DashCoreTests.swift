@@ -684,7 +684,9 @@ final class DashCoreTests: XCTestCase {
         c.setCode(6, .cruise, true); c.cruiseEffect[.lane] = true; c.cruiseEffect[.road] = true; c.cruiseEffect.flames = .large
         XCTAssertEqual(c.cruiseEffect.shapes, [.contour, .road, .lane])
         c.cruiseEffect[.contour] = false; XCTAssertFalse(c.cruiseEffect[.contour]); XCTAssertTrue(c.cruiseEffect[.lane])
-        c.autoEffect.colorsDigits = false; c.autoEffect.isDashed = true; c.assistWarns = false
+        c.autoEffect.fill = .neon; c.autoEffect[.waves] = true; c.autoEffect[.trail] = true;
+        XCTAssertEqual(c.autoEffect.decors, [.trail, .waves])
+        c.handsFirst[.wave] = true; c.handsUrgent[.digits] = true; c.handsUrgent.strength = .large; c.autoEffect.isDashed = true; c.assistWarns = false
         c.parked.showsAssist = false
         XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)), c)
         XCTAssertEqual(try JSONDecoder().decode(AssistEffect.self, from: Data("{}".utf8)), AssistEffect([.contour], .blue))
@@ -955,5 +957,92 @@ final class DashCoreTests: XCTestCase {
         s.power = 12; XCTAssertNotNil(notes.update(s, at: start + 220))
         var total = 0; for i in 0..<200 where notes.update(s, at: start + 1000 + Double(i) * 200) != nil { total += 1 }
         XCTAssertLessThanOrEqual(total, RawNotes.limit)
+    }
+
+    // MARK: Coins, navigation au centre, recherche
+
+    func testCorners() throws {
+        var f = Face.daily
+        let left = SlotRef(.corner, 0), right = SlotRef(.corner, 1)
+        XCTAssertEqual(f.corners, [.blank, .blank])
+        f.set(.turnDistance, at: left); f.set(.tilt, at: right)
+        XCTAssertEqual(f.corners, [.turnDistance, .tilt])
+        f.set(.tilt, at: left)
+        XCTAssertEqual(f.corners, [.tilt, .turnDistance], "déjà en face : échange")
+        f.set(.car, at: left)
+        XCTAssertEqual(f.corners[0], .tilt, "la voiture ne tient pas dans un coin")
+        XCTAssertTrue(f.swap(right, SlotRef(.arc, 0)))
+        XCTAssertEqual(f.corners[1], .battery); XCTAssertEqual(f.arcs[0], .turnDistance)
+        XCTAssertFalse(f.canSwap(left, SlotRef(.arc, 0)), "l'inclinaison n'a pas de forme ronde")
+        f.cornerStyle = .round; f.center = .navigation; f.navigation.when = .near; f.navigation.showsRoad = false
+        XCTAssertEqual(try JSONDecoder().decode(Face.self, from: JSONEncoder().encode(f)), f)
+        var copy = Face.minimal
+        copy.apply(f)
+        XCTAssertTrue(copy.hasSameContent(as: f))
+        for model in Face.models { XCTAssertTrue(model.corners.allSatisfy { $0.sizes.contains(.corner) }, model.name) }
+    }
+
+    func testOldTiltBecomesACorner() throws {
+        var json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Face.daily)) as! [String: Any]
+        json["corners"] = nil; json["cornerStyle"] = nil; json["navigation"] = nil
+        for (old, expected) in [("left", [Complication.tilt, .blank]), ("right", [.blank, .tilt]), ("hidden", [.blank, .blank])] {
+            json["tilt"] = old
+            let f = try JSONDecoder().decode(Face.self, from: JSONSerialization.data(withJSONObject: json))
+            XCTAssertEqual(f.corners, expected); XCTAssertEqual(f.navigation, CenterNavigation())
+        }
+    }
+
+    func testCenterNavigation() {
+        var f = Face.daily, now = Snapshot()
+        f.center = .navigation
+        now.state.gear = "D"; now.state.speed = 90
+        XCTAssertEqual(f.center(now), .speed, "pas de virage")
+        now.turn = NextTurn(.left, distance: 4000, road: "A7")
+        XCTAssertEqual(f.center(now), .navigation, "reste au centre en roulant")
+        f.navigation.when = .near
+        XCTAssertEqual(f.center(now), .speed, "encore loin")
+        now.announced = now.turn
+        XCTAssertEqual(f.center(now), .navigation)
+        f.center = .trip
+        XCTAssertEqual(f.center(now), .speed)
+    }
+
+    func testCornerLocation() {
+        var f = Face.minimal
+        f.set(.altitude, at: SlotRef(.corner, 0))
+        XCTAssertTrue(f.usesLocation)
+        f.cornerStyle = .hidden
+        XCTAssertFalse(f.usesLocation)
+    }
+
+    func testSearch() {
+        func found(_ query: String) -> [Complication] { Complication.allCases.filter { $0.matches(query) } }
+        XCTAssertEqual(found("").count, Complication.allCases.count)
+        XCTAssertTrue(found("changement de direction").contains(.turnDistance))
+        XCTAssertTrue(found("DISTANCE vir").contains(.turnDistance))
+        XCTAssertEqual(found("denivele"), [.climb], "sans accent")
+        XCTAssertTrue(found("temperature").contains(.coolant))
+        XCTAssertTrue(found("heure d’arrivée").contains(.arrivalTime), "apostrophe du clavier")
+        XCTAssertTrue(found("zzz").isEmpty)
+    }
+
+    func testOldColoredDigits() throws {
+        func effect(_ json: String) throws -> AssistEffect { try JSONDecoder().decode(AssistEffect.self, from: Data(json.utf8)) }
+        XCTAssertEqual(try effect(#"{"colorsDigits":true}"#).fill, .colors)
+        XCTAssertEqual(try effect(#"{"colorsDigits":false}"#).fill, .none)
+        XCTAssertEqual(try effect(#"{"fill":"neon"}"#).fill, .neon)
+        XCTAssertTrue(AssistEffect([], .blue, decors: [.aurora]).touchesDigits)
+    }
+
+    func testHandsEffect() {
+        var c = DashConfig()
+        XCTAssertNil(c.hands(.normal))
+        XCTAssertEqual(c.hands(.warning), c.handsFirst); XCTAssertEqual(c.hands(.critical), c.handsUrgent)
+        c.handsUrgent[.edges] = true
+        XCTAssertFalse(c.handsUrgent.draws(.edges), "le plein écran remplace le reste"); XCTAssertTrue(c.handsUrgent.draws(.full))
+        c.handsUrgent[.full] = false
+        XCTAssertTrue(c.handsUrgent.draws(.edges))
+        c.handsFirst = HandsEffect([]); XCTAssertNil(c.hands(.warning))
+        for pace in Bento.Step.allCases { XCTAssertLessThan(HandsEffect([.edges], pace: pace).beats, 2.5) }
     }
 }

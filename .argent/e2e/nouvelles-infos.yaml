@@ -7,12 +7,8 @@ steps:
   - await: { visible: { text: { equals: "Disposition" } } }
   - tap: { text: { equals: "Changer Essuie-glaces" } }
   - await: { visible: { text: { equals: "Choisir la complication" } } }
-  - swipe: { from: { x: 0.5, y: 0.85 }, to: { x: 0.5, y: 0.2 }, duration: 300 }
-  - wait: 700
-  - swipe: { from: { x: 0.5, y: 0.85 }, to: { x: 0.5, y: 0.2 }, duration: 300 }
-  - wait: 700
-  - swipe: { from: { x: 0.5, y: 0.85 }, to: { x: 0.5, y: 0.2 }, duration: 300 }
-  - wait: 1500
+  - scroll-to: { target: { text: { equals: "Freins" } }, direction: down }
+  - wait: 900
   - await: { visible: { text: { equals: "Freins" } } }
   - tap: { text: { equals: "Freins" } }
   - await: { visible: { text: { equals: "Changer Freins" } } }

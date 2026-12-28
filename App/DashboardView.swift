@@ -29,6 +29,7 @@ struct DashboardView: View {
             .accessibilityHidden(model.showsOverview)
             .accessibilityAction(named: "Toutes les vues") { model.openOverview() }
             AssistOverlay(model: model)
+            HandsOverlay(model: model)
             if model.showsOverview {
                 OverviewView(model: model) { gallery = .add }
                     .transition(.scale(scale: 1 / OverviewView.cardScale, anchor: zoomAnchor).combined(with: .opacity))
@@ -131,7 +132,7 @@ private struct DashboardCanvas: View {
             } else {
                 ZStack {
                     CenterView(face: face, now: model.now, config: model.config,
-                               item: face.center(state, keepsSpeed: model.config.keepsSpeed), showsContent: model.isLive,
+                               item: face.center(model.now), showsContent: model.isLive,
                                // En vitesse seule, le bas de l'écran est pris par les alertes.
                                showsLamps: model.config.lampPlace == .circle || (model.config.lampPlace == .bottom && model.focused))
                     if !model.isLive { LinkView(model: model) }
@@ -154,7 +155,7 @@ private struct DashboardCanvas: View {
         let layout = free, zone = layout.center
         return ZStack {
             StyleCanvas(face: face, layout: layout, now: model.now, config: model.config,
-                        item: face.center(state, keepsSpeed: model.config.keepsSpeed),
+                        item: face.center(model.now),
                         showsContent: model.isLive, isEditing: model.isEditing, hidesGauge: freeTurn != nil)
             if model.isEditing {
                 EditPanel(model: model, openGallery: { gallery = $0 }) { showSettings = true }.equatable()
@@ -210,7 +211,7 @@ private struct DashboardCanvas: View {
                     .offset(y: (187 - rect.height / 2) * u)
             } else {
                 BentoCenter(face: face, now: model.now, config: model.config,
-                            item: face.center(state, keepsSpeed: model.config.keepsSpeed), size: rect.size,
+                            item: face.center(model.now), size: rect.size,
                             showsContent: model.isLive,
                             showsLamps: model.config.lampPlace == .circle || (model.config.lampPlace == .bottom && model.focused))
                 if !model.isLive { LinkView(model: model) }
@@ -284,7 +285,6 @@ private struct DashboardCanvas: View {
                               y: (FaceLayout.columnTop + FaceLayout.columnHeight / 2) * u)
                     .transition(.opacity)
             }
-            if face.tilt != .hidden { CornerTilt(place: face.tilt, now: model.now) }
         }
     }
 
@@ -312,7 +312,7 @@ private struct DashboardCanvas: View {
             } else if isBento {
                 BentoCard(placed: placed, now: model.now, face: face, isEditing: model.isEditing)
             } else {
-                SlotContent(placed: placed, now: model.now, tiles: face.tiles, isEditing: model.isEditing)
+                SlotContent(placed: placed, now: model.now, tiles: face.tiles, corners: face.cornerStyle, isEditing: model.isEditing)
             }
         }
         .modifier(Editable(isEditing: model.isEditing, isDragged: isDragged, isTarget: drag?.target == slot,
@@ -369,7 +369,8 @@ private struct DashboardCanvas: View {
     /// Virage assez proche pour être annoncé en haut de l'écran.
     private var announcedTurn: NextTurn? {
         // Le style Ville montre toujours le prochain virage.
-        (face.style != .city || model.focused) && model.config.turnPlace != .hidden && model.isLive && !model.isEditing ? model.now.announced : nil
+        // Au centre, il est déjà sous les yeux.
+        (face.style != .city || model.focused) && face.center(model.now) != .navigation && model.config.turnPlace != .hidden && model.isLive && !model.isEditing ? model.now.announced : nil
     }
 
     /// Colonne remplacée par le virage. En vitesse seule, il n'y en a pas : le bandeau prend le relais.
