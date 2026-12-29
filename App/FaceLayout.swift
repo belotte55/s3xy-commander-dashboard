@@ -248,7 +248,7 @@ struct FacePreview: View {
             s.phone = Simulation.phone(at: time)
             s.place = Simulation.place(at: time); s.climb.add(s.place?.altitude)
             s.trip.add(speed: s.state.speed, power: s.state.power, at: date)
-            s.peaks.add(s.state)
+            s.updatePeaks()
             s.gPeaks.add(Simulation.g(at: time))
         }
         s.journey.update(s.state)

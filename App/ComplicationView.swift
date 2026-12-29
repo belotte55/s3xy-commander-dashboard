@@ -274,10 +274,11 @@ struct ComplicationView: View {
                 Caption(state.wiperSpeed.map { $0 > 0 ? "Pluie probable" : "Pas de pluie" } ?? "Rien reçu")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
+        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone:
             if let metric = item.peak {
                 VStack(alignment: .leading, spacing: 5 * u) {
-                    Caption("\(metric.title) · \(metric.unit)")
+                    Caption(metric == .per100 ? metric.unit : "\(metric.title) · \(metric.unit)")
                     HStack(spacing: 4 * u) {
                         extreme("Max", now.peaks[metric]?.high, metric)
                         if metric.hasLow { extreme(metric.lowTitle, now.peaks[metric]?.low, metric) }
@@ -387,7 +388,7 @@ struct ComplicationView: View {
         VStack(alignment: .leading, spacing: 6 * u) {
             // La destination, quand elle est connue, dit mieux de quelle arrivée il s'agit.
             if item != .gforce, item != .media {
-                Caption(item == .arrival || item == .journey ? state.destination ?? item.title : item.title)
+                Caption(item == .arrival || item == .journey ? state.destination ?? item.title : item.peak?.title ?? item.title)
             }
             switch item {
             case .trip:
@@ -531,7 +532,8 @@ struct ComplicationView: View {
                 ValueText(reading: reading, size: 30)
                 Sparkline(values: now.charge.curve, tint: tint, fromZero: true)
                 Caption(now.charge.curve.isEmpty ? "Pas de charge" : now.charge.duration < 60 ? "Début de charge" : "Depuis \(Reading.minutes(now.charge.duration))")
-            case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
+            case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone:
                 if let metric = item.peak {
                     ValueText(reading: reading, size: 30)
                     Spacer(minLength: 0)

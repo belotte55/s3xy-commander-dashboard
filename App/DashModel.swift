@@ -66,6 +66,8 @@ final class DashModel {
         didSet {
             UserDefaults.standard.set(try? JSONEncoder().encode(config), forKey: "config")
             backup.schedule { [unowned self] in makeBackup() }
+            // Des records pris à l'ancienne échelle seraient faux.
+            if config.scales != oldValue.scales { now.peaks.reset([.brakes, .coolant]) }
         }
     }
     /// Passe par ici pour demander la position au moment où l’utilisateur active les virages.
@@ -384,7 +386,6 @@ final class DashModel {
         var next = now
         next.state = state
         next.trip.add(speed: state.speed, power: state.power, at: date)
-        next.peaks.add(state)
         next.recent.add(speed: state.speed, power: state.power, at: date)
         if count % 2 == 0, let power = state.power {
             next.history.append(power)
@@ -408,6 +409,7 @@ final class DashModel {
         next.journey.update(state)
         next.trend.add(speed: state.speed, power: state.power, at: date)
         next.config = config
+        next.updatePeaks()
         // Manipuler l'iPhone à l'arrêt ne doit pas fausser les records.
         if let g = next.g, (state.speed ?? 0) > 3 { next.gPeaks.add(g) }
 

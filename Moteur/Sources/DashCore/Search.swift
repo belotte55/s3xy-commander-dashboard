@@ -41,7 +41,8 @@ public extension Complication {
         case .month: return "historique mois"
         case .lamps: return "phares éclairage clignotants"
         case .wipers: return "pluie"
-        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts, .peaks:
+        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone, .peaks:
             return "record extrême maximum minimum"
         case .cellBalance: return "batterie équilibre millivolts"
         case .regenTrip, .regenLifetime: return "récupération régénération freinage énergie"

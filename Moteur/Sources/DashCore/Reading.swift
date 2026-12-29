@@ -84,7 +84,8 @@ public extension Complication {
         case .month: return "30 jours"
         case .lamps: return "Feux"
         case .wipers: return "Essuie-glaces"
-        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
+        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone:
             return "\(peak!.title) \(peak!.hasLow ? "min/max" : "max")"
         case .peaks: return "Records min/max"
         case .cellBalance: return "Écart cellules"
@@ -155,12 +156,13 @@ public extension Complication {
         switch self {
         case .battery, .range, .regenMax, .auxVolts, .packVolts, .batteryDetail,
              .charge, .chargePower, .chargeTo80, .chargeAdded, .chargeCurve, .chargeEnd, .realRange, .peakPackVolts, .peakAuxVolts,
-             .cellBalance, .regenTrip, .regenLifetime, .fastCharge, .phone: return .energy
-        case .pedal, .power, .powerCurve, .per100, .trend, .powerAvailable, .gforce, .peakPower, .peakSpeed, .peaks, .torqueSplit: return .power
+             .cellBalance, .regenTrip, .regenLifetime, .fastCharge, .phone,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakChargePower, .peakCellSpread, .peakPhone: return .energy
+        case .pedal, .power, .powerCurve, .per100, .trend, .powerAvailable, .gforce, .peakPower, .peakSpeed, .peaks, .torqueSplit, .peakPowerAvailable, .peakPer100: return .power
         case .cells, .rearMotor, .frontMotor, .outside, .batteryPrep, .climate,
-             .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .brakes, .coolant, .fan: return .temperature
+             .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .brakes, .coolant, .fan, .peakBrakes, .peakCoolant: return .temperature
         case .consumption, .clock, .arrival, .trip, .car, .tilt, .nextTurn, .journey, .media, .cost, .month, .lamps, .wipers, .handsOn, .autopilot,
-             .volume, .songProgress, .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return .trip
+             .volume, .songProgress, .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .peakAltitude, .blank: return .trip
         }
     }
 
@@ -229,8 +231,9 @@ public extension Complication {
             return r
         case .phone: return Reading(snapshot.phone?.level, "%", scale: 0...100)
         case .clock, .car, .tilt, .nextTurn, .chargeEnd, .media, .climate, .lamps, .wipers, .peaks, .blank: return Reading(nil, "")
-        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
-            return Reading(peak!.value(s), peak!.unit, digits: peak!.digits)
+        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone:
+            return Reading(peak!.value(snapshot), peak!.unit, digits: peak!.digits)
         }
     }
 }

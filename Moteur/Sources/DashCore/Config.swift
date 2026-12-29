@@ -10,6 +10,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
     case journey, trend, chargeAdded, chargeCurve, chargeEnd
     case realRange, batteryPrep, powerAvailable, media, climate, gforce, cost, month, lamps, wipers
     case peakPower, peakSpeed, peakRearMotor, peakFrontMotor, peakCells, peakOutside, peakPackVolts, peakAuxVolts, peaks
+    case peakBattery, peakRange, peakRealRange, peakRegenMax, peakPowerAvailable, peakChargePower, peakPer100, peakCellSpread, peakBrakes, peakCoolant, peakAltitude, peakPhone
     case cellBalance, regenTrip, regenLifetime, handsOn, autopilot, brakes, torqueSplit, coolant, fastCharge
     case fan, volume, songProgress, altitude, climb, compass
     case turnDistance, arrivalTime, distanceLeft
@@ -39,7 +40,8 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
         case .cellBalance, .brakes, .coolant, .altitude, .compass, .phone: return [.small, .wide, .large]
         case .fan, .volume: return [.small, .wide]
         case .regenTrip, .regenLifetime, .autopilot, .torqueSplit, .fastCharge: return [.wide, .large]
-        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
+        case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts,
+             .peakBattery, .peakRange, .peakRealRange, .peakRegenMax, .peakPowerAvailable, .peakChargePower, .peakPer100, .peakCellSpread, .peakBrakes, .peakCoolant, .peakAltitude, .peakPhone:
             return [.wide, .large]
         case .peaks: return [.large]
         case .battery, .range, .pedal, .regenMax, .cells, .rearMotor, .frontMotor, .outside, .auxVolts, .per100, .powerAvailable,

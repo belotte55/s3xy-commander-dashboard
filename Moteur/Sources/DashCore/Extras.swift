@@ -241,7 +241,7 @@ public extension CarState {
 
 public extension Complication {
     /// Infos mesurées par le GPS de l'iPhone.
-    var usesLocation: Bool { self == .altitude || self == .climb || self == .compass }
+    var usesLocation: Bool { self == .altitude || self == .peakAltitude || self == .climb || self == .compass }
 }
 
 public extension Face {

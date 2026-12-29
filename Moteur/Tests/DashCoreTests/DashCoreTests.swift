@@ -1092,6 +1092,30 @@ final class DashCoreTests: XCTestCase {
         XCTAssertEqual(Complication.turnDistance.title(now), "2e sortie")
     }
 
+    func testEveryMinMax() {
+        // Chaque valeur suivie a sa complication, et une seule.
+        let items = Complication.allCases.filter { $0.peak != nil }
+        XCTAssertEqual(items.compactMap(\.peak).count, PeakMetric.allCases.count)
+        XCTAssertEqual(Set(items.compactMap(\.peak)), Set(PeakMetric.allCases))
+        for item in items {
+            XCTAssertTrue(item.resetsOnTap); XCTAssertEqual(item.sizes, [.wide, .large])
+            XCTAssertTrue(item.matches("max"), item.title)
+        }
+        XCTAssertTrue(Complication.peakAltitude.usesLocation)
+
+        var now = Snapshot()
+        for (soc, altitude, phone) in [(64.0, 600.0, 80.0), (61, 720, 75), (62, 650, 90)] {
+            now.state.soc = soc; now.place = Place(altitude: altitude); now.phone = PhoneBattery(level: phone, isPlugged: false)
+            now.updatePeaks()
+        }
+        XCTAssertEqual(now.peaks[.battery], .init(low: 61, high: 64))
+        XCTAssertEqual(now.peaks[.altitude], .init(low: 600, high: 720))
+        XCTAssertEqual(now.peaks[.phone], .init(low: 75, high: 90))
+        XCTAssertNil(now.peaks[.chargePower])
+        now.state.gear = "P"; now.state.power = -121; now.updatePeaks()
+        XCTAssertEqual(now.peaks[.chargePower]?.high, 121); XCTAssertFalse(PeakMetric.chargePower.hasLow)
+    }
+
     func testPhoneBattery() {
         var now = Snapshot()
         XCTAssertEqual(Complication.phone.reading(now).value, Reading.missing)
