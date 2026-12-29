@@ -2,7 +2,7 @@ import Foundation
 
 /// Valeur qu'une alerte peut surveiller.
 public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
-    case battery, arrivalBattery, range, realRange, cells, rearMotor, frontMotor, outside, auxVolts, speed, per100, cellSpread, brakes, coolant
+    case battery, arrivalBattery, range, realRange, cells, rearMotor, frontMotor, outside, auxVolts, speed, per100, cellSpread, brakes, coolant, phone
 
     public var id: String { rawValue }
 
@@ -22,12 +22,13 @@ public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .cellSpread: return "Écart entre cellules"
         case .brakes: return "Freins"
         case .coolant: return "Liquide de la batterie"
+        case .phone: return "Batterie de l'iPhone"
         }
     }
 
     public var unit: String {
         switch self {
-        case .battery, .arrivalBattery: return "%"
+        case .battery, .arrivalBattery, .phone: return "%"
         case .range, .realRange: return "km"
         case .cells, .rearMotor, .frontMotor, .outside, .brakes, .coolant: return "°C"
         case .cellSpread: return "mV"
@@ -39,7 +40,7 @@ public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
 
     public var bounds: ClosedRange<Double> {
         switch self {
-        case .battery, .arrivalBattery: return 0...100
+        case .battery, .arrivalBattery, .phone: return 0...100
         case .range, .realRange: return 0...500
         case .cells: return -10...70
         case .rearMotor, .frontMotor: return 0...180
@@ -67,7 +68,7 @@ public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Sens qui a du sens par défaut pour une nouvelle alerte.
     public var defaultsToBelow: Bool {
         switch self {
-        case .battery, .arrivalBattery, .range, .realRange, .outside, .auxVolts: return true
+        case .battery, .arrivalBattery, .range, .realRange, .outside, .auxVolts, .phone: return true
         default: return false
         }
     }
@@ -89,6 +90,7 @@ public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .cellSpread: return s.cellSpread
         case .brakes: return now.brakes?.hottest
         case .coolant: return now.coolantBattery
+        case .phone: return now.phone?.level
         }
     }
 
@@ -109,6 +111,7 @@ public enum AlertMetric: String, Codable, CaseIterable, Sendable, Identifiable {
         case .cellSpread: return [.cellBalance]
         case .brakes: return [.brakes]
         case .coolant: return [.coolant]
+        case .phone: return [.phone]
         }
     }
 }

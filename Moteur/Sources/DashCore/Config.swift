@@ -13,6 +13,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
     case cellBalance, regenTrip, regenLifetime, handsOn, autopilot, brakes, torqueSplit, coolant, fastCharge
     case fan, volume, songProgress, altitude, climb, compass
     case turnDistance, arrivalTime, distanceLeft
+    case phone
     /// Emplacement laissé vide.
     case blank
 
@@ -26,7 +27,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
              .consumption, .clock, .arrival, .trip, .chargePower, .chargeTo80, .per100, .nextTurn, .trend, .chargeAdded,
              .realRange, .powerAvailable, .gforce, .cost, .month, .cellBalance, .regenTrip, .regenLifetime,
              .handsOn, .autopilot, .brakes, .torqueSplit, .coolant, .fastCharge, .fan, .volume, .songProgress,
-             .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .blank: return drawnSizes + [.text, .corner]
+             .altitude, .climb, .compass, .turnDistance, .arrivalTime, .distanceLeft, .phone, .blank: return drawnSizes + [.text, .corner]
         default: return drawnSizes
         }
     }
@@ -35,7 +36,7 @@ public enum Complication: String, Codable, CaseIterable, Sendable, Identifiable 
         switch self {
         case .blank: return [.small, .wide, .large]
         case .wipers, .handsOn, .songProgress, .climb: return [.wide]
-        case .cellBalance, .brakes, .coolant, .altitude, .compass: return [.small, .wide, .large]
+        case .cellBalance, .brakes, .coolant, .altitude, .compass, .phone: return [.small, .wide, .large]
         case .fan, .volume: return [.small, .wide]
         case .regenTrip, .regenLifetime, .autopilot, .torqueSplit, .fastCharge: return [.wide, .large]
         case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
@@ -642,6 +643,8 @@ public struct DashConfig: Codable, Equatable, Sendable {
     public var usesMaps = false
     /// Les min et max repartent aussi avec le trajet, pas seulement au toucher.
     public var peaksFollowTrip = false
+    /// Maximum atteint, sur les infos « Puissance ».
+    public var showsPowerMax = true
     public var transition = PageTransition.slide
     /// Après la dernière vue, revenir à la première.
     public var loopsPages = true
@@ -687,6 +690,8 @@ public struct DashConfig: Codable, Equatable, Sendable {
     /// Première demande, puis demande urgente.
     public var handsFirst = HandsEffect([.hands, .edges])
     public var handsUrgent = HandsEffect([.full], pace: .large)
+    public var theme = ThemeOptions()
+    public var weather = WeatherOptions()
     public var climbFollowsTrip = true
     public var compassStyle = CompassStyle.letters
     /// Note dans le journal les valeurs à confirmer.
@@ -707,9 +712,9 @@ public struct DashConfig: Codable, Equatable, Sendable {
         case version, keepsSpeed, overspeed, turnPlace, turnLead, chargeTarget, trendMinutes
         case rangeBasis, prepTemp, alerts, alertSound, dimming, dimLevel, dimStart, dimEnd
         case homePrice, fastPrice, currency, lossPercent, tripPause, gScale
-        case usesMaps, peaksFollowTrip, orangeOver, redOver, transition, loopsPages
+        case usesMaps, peaksFollowTrip, showsPowerMax, orangeOver, redOver, transition, loopsPages
         case lampPlace, lamps, showsLampsOff, colorsLamps
-        case scales, regenInPercent, handsOnBanner, handsOnPlays, handsOnVibrates, handsOnEarly, handsFirst, handsUrgent
+        case scales, regenInPercent, handsOnBanner, handsOnPlays, handsOnVibrates, handsOnEarly, handsFirst, handsUrgent, theme, weather
         case climbFollowsTrip, compassStyle, notesRawValues, turnGauge
         case cruiseEffect, autoEffect, cruiseCodes, autoCodes, assistWarns
         case showsTurns // avant le choix de la place
@@ -736,7 +741,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
         redOver = read(.redOver, SpeedThreshold(max(redOver.amount, orangeOver.amount + 5)))
         turnPlace = read(.turnPlace, read(.showsTurns, true) ? .left : .hidden)
         turnLead = read(.turnLead, .normal)
-        usesMaps = read(.usesMaps, false); peaksFollowTrip = read(.peaksFollowTrip, false)
+        usesMaps = read(.usesMaps, false); peaksFollowTrip = read(.peaksFollowTrip, false); showsPowerMax = read(.showsPowerMax, true)
         transition = read(.transition, .slide); loopsPages = read(.loopsPages, true)
         let target = read(.chargeTarget, 80), minutes = read(.trendMinutes, 5)
         chargeTarget = Self.chargeTargets.contains(target) ? target : 80
@@ -763,6 +768,7 @@ public struct DashConfig: Codable, Equatable, Sendable {
         handsOnBanner = read(.handsOnBanner, true); handsOnPlays = read(.handsOnPlays, false)
         handsOnVibrates = read(.handsOnVibrates, false); handsOnEarly = read(.handsOnEarly, false)
         handsFirst = read(.handsFirst, handsFirst); handsUrgent = read(.handsUrgent, handsUrgent)
+        theme = read(.theme, theme); weather = read(.weather, weather)
         climbFollowsTrip = read(.climbFollowsTrip, true); compassStyle = read(.compassStyle, .letters)
         notesRawValues = read(.notesRawValues, true)
         // Une seule fois : l'ancien écran de charge, s'il n'a jamais été personnalisé, laisse place au nouveau.
@@ -781,13 +787,14 @@ public struct DashConfig: Codable, Equatable, Sendable {
         try c.encode(keepsSpeed, forKey: .keepsSpeed)
         try c.encode(orangeOver, forKey: .orangeOver); try c.encode(redOver, forKey: .redOver)
         try c.encode(turnPlace, forKey: .turnPlace); try c.encode(turnLead, forKey: .turnLead)
-        try c.encode(usesMaps, forKey: .usesMaps); try c.encode(peaksFollowTrip, forKey: .peaksFollowTrip)
+        try c.encode(usesMaps, forKey: .usesMaps); try c.encode(peaksFollowTrip, forKey: .peaksFollowTrip); try c.encode(showsPowerMax, forKey: .showsPowerMax)
         try c.encode(transition, forKey: .transition); try c.encode(loopsPages, forKey: .loopsPages)
         try c.encode(lampPlace, forKey: .lampPlace)
         try c.encode(scales, forKey: .scales); try c.encode(regenInPercent, forKey: .regenInPercent)
         try c.encode(handsOnBanner, forKey: .handsOnBanner); try c.encode(handsOnPlays, forKey: .handsOnPlays)
         try c.encode(handsOnVibrates, forKey: .handsOnVibrates); try c.encode(handsOnEarly, forKey: .handsOnEarly)
         try c.encode(handsFirst, forKey: .handsFirst); try c.encode(handsUrgent, forKey: .handsUrgent)
+        try c.encode(theme, forKey: .theme); try c.encode(weather, forKey: .weather)
         try c.encode(climbFollowsTrip, forKey: .climbFollowsTrip); try c.encode(compassStyle, forKey: .compassStyle)
         try c.encode(notesRawValues, forKey: .notesRawValues); try c.encode(turnGauge, forKey: .turnGauge)
         try c.encode(cruiseEffect, forKey: .cruiseEffect); try c.encode(autoEffect, forKey: .autoEffect)

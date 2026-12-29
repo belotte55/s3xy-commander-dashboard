@@ -11,7 +11,7 @@ struct EditPanel: View, Equatable {
     @Environment(\.look) private var look
     let model: DashModel
     let openGallery: (GalleryPurpose) -> Void
-    let openSettings: () -> Void
+    let openSettings: (SettingsStart) -> Void
     @State private var renaming = false
     @State private var name = ""
 
@@ -21,9 +21,15 @@ struct EditPanel: View, Equatable {
     var body: some View {
         VStack(spacing: 6 * u) {
             Menu { pageMenu } label: { label(model.face.name, "square.stack", width: 186) }
-            Menu { layoutMenu } label: { label("Disposition", "rectangle.3.group") }
-            Button { openGallery(.apply) } label: { label("Modèles", "sparkles.rectangle.stack") }
-            Button(action: openSettings) { label("Réglages", "gearshape") }
+            HStack(spacing: 6 * u) {
+                Menu { layoutMenu } label: { label("Disposition", "rectangle.3.group", width: 134, size: 17) }
+                Menu { themeMenu } label: { label("Thème", "wand.and.stars", width: 134, size: 17) }
+            }
+            HStack(spacing: 6 * u) {
+                Button { openGallery(.apply) } label: { label("Modèles", "sparkles.rectangle.stack", width: 134, size: 17) }
+                Button { openSettings(.all) } label: { label("Réglages", "gearshape", width: 134, size: 17) }
+            }
+            simulation
             Button { model.endEditing() } label: {
                 Text("Terminé").font(.system(size: 20 * u, weight: .medium))
                     .foregroundStyle(look.background)
@@ -41,6 +47,57 @@ struct EditPanel: View, Equatable {
                 if !new.isEmpty { model.edit { $0.name = String(new.prefix(24)) } }
             }
         }
+    }
+
+    private var simulation: some View {
+        let isOn = model.isSimulating
+        return Button { model.isSimulating.toggle() } label: {
+            HStack(spacing: 10 * u) {
+                Text("Simulation").font(.system(size: 20 * u)).foregroundStyle(look.text)
+                // Un vrai interrupteur ne suit pas l'échelle de l'écran.
+                Capsule().fill(isOn ? look.color(.teal) : look.muted.opacity(0.5))
+                    .frame(width: 46 * u, height: 26 * u)
+                    .overlay(alignment: isOn ? .trailing : .leading) { Circle().fill(look.background).padding(3 * u) }
+            }
+            .frame(width: 220 * u, height: 44 * u)
+            .background(model.face.style != .classic ? look.line.opacity(0.7) : look.tile, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .animation(.easeOut(duration: 0.2), value: isOn)
+        .accessibilityRepresentation { Toggle("Mode simulation", isOn: Binding(get: { model.isSimulating }, set: { model.isSimulating = $0 })) }
+    }
+
+    @ViewBuilder private var themeMenu: some View {
+        Picker("Thème", selection: Binding(get: { model.config.theme.theme }, set: { model.config.theme.theme = $0 })) {
+            ForEach(Theme.allCases) { Text($0.title).tag($0) }
+        }
+        .menuActionDismissBehavior(.disabled)
+        let theme = model.config.theme.theme
+        if theme == .custom {
+            Divider()
+            Button("Choisir des images…", systemImage: "photo.badge.plus") { openSettings(.theme) }
+            if !model.config.theme.pictures.isEmpty {
+                Menu("Images montrées") {
+                    ForEach(model.config.theme.pictures) { one in
+                        Toggle(one.name, isOn: Binding(get: { model.config.theme.pictures.first { $0.id == one.id }?.isOn ?? false }, set: { new in
+                            if let i = model.config.theme.pictures.firstIndex(where: { $0.id == one.id }) { model.config.theme.pictures[i].isOn = new }
+                        }))
+                    }
+                    .menuActionDismissBehavior(.disabled)
+                }
+            }
+        } else if theme != .none {
+            Divider()
+            Toggle(theme.effectTitle, isOn: Binding(get: { model.config.theme.showsEffects }, set: { model.config.theme.showsEffects = $0 }))
+                .menuActionDismissBehavior(.disabled)
+            ForEach(theme.cast) { one in
+                Toggle(one.title, isOn: Binding(get: { model.config.theme[one] }, set: { model.config.theme[one] = $0 }))
+            }
+            .menuActionDismissBehavior(.disabled)
+        }
+        Divider()
+        Toggle("Météo réelle", isOn: Binding(get: { model.usesWeather }, set: { model.usesWeather = $0 }))
+            .menuActionDismissBehavior(.disabled)
     }
 
     @ViewBuilder private var pageMenu: some View {
@@ -210,10 +267,10 @@ struct EditPanel: View, Equatable {
         }
     }
 
-    private func label(_ title: String, _ icon: String, width: CGFloat = 220) -> some View {
-        Label(title, systemImage: icon).font(.system(size: 20 * u))
+    private func label(_ title: String, _ icon: String, width: CGFloat = 220, size: CGFloat = 20) -> some View {
+        Label(title, systemImage: icon).font(.system(size: size * u))
             .foregroundStyle(look.text).lineLimit(1).minimumScaleFactor(0.7)
-            .padding(.horizontal, 10 * u)
+            .padding(.horizontal, 6 * u)
             .frame(width: width * u, height: 44 * u)
             // En Bento, le panneau est déjà sur une carte de cette couleur.
             .background(model.face.style != .classic ? look.line.opacity(0.7) : look.tile, in: Capsule())

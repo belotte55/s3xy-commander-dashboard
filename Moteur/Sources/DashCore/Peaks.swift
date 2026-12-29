@@ -71,6 +71,11 @@ public struct Peaks: Codable, Equatable, Sendable {
     }
 }
 
+public extension Snapshot {
+    /// Plus forte puissance depuis la remise à zéro, si elle doit s'afficher.
+    var powerMax: Double? { config.showsPowerMax ? peaks[.power]?.high : nil }
+}
+
 public extension Complication {
     /// Valeur suivie par une complication « min / max ».
     var peak: PeakMetric? {

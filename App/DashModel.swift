@@ -13,6 +13,8 @@ final class DashModel {
     @ObservationIgnored private let motion = MotionSource()
     let route = RouteSource()
     let places = PlaceSource()
+    let weather = WeatherSource()
+    let pictures = PictureStore()
     @ObservationIgnored private var navigationNote = ""
 
     private(set) var now = Snapshot()
@@ -24,6 +26,8 @@ final class DashModel {
     private(set) var shift = CGSize.zero
     private(set) var isEditing = false
     private(set) var showsOverview = false
+    /// L'écran automatique a changé pendant la vue d'ensemble.
+    @ObservationIgnored private var homeIsDue = false
     /// La voiture roule : plus de modification. À part de `now`, pour ne changer qu'au démarrage et à l'arrêt.
     private(set) var isMoving = false
     /// Le prochain changement de page vient de la vue d'ensemble : pas de glissement.
@@ -44,6 +48,11 @@ final class DashModel {
     private(set) var isPreviewingHands = false
     @ObservationIgnored private var handsPreviewTask: Task<Void, Never>?
     @ObservationIgnored private var previewTask: Task<Void, Never>?
+    private(set) var isPreviewingTheme = false
+    /// Météo montrée depuis Réglages, à la place de la vraie.
+    private(set) var shownWeather: Weather?
+    @ObservationIgnored private var weatherPreviewTask: Task<Void, Never>?
+    @ObservationIgnored private var themePreviewTask: Task<Void, Never>?
     private(set) var lightsOn = false
     @ObservationIgnored private var carLog = LogStore.load()
     @ObservationIgnored private var simulatedLog = Logbook()
@@ -63,6 +72,11 @@ final class DashModel {
     var usesMaps: Bool {
         get { config.usesMaps }
         set { config.usesMaps = newValue; if newValue { route.askPermission() } }
+    }
+    /// Demande la position au moment où l'utilisateur active la météo.
+    var usesWeather: Bool {
+        get { config.weather.isOn }
+        set { config.weather.isOn = newValue; if newValue { weather.askPermission() } }
     }
     var source: Source? {
         didSet {
@@ -126,7 +140,7 @@ final class DashModel {
         ticker = nil
         // En arrière-plan, la liaison est rendue pour l'app officielle.
         if active, source == .car { link.start() } else { link.stop() }
-        guard active, source != nil else { motion.stop(); route.stop(); places.stop(); return }
+        guard active, source != nil else { motion.stop(); route.stop(); places.stop(); weather.stop(); return }
         motion.start()
         ticker = Task { [weak self] in
             var count = 0
@@ -148,7 +162,7 @@ final class DashModel {
         if source == .simulation { now.journey = Simulation.journey; simulatedLog = Simulation.log(now: Date()) }
         page = config.enabledPage(near: lastFace)
         endEditing()
-        showsOverview = false; isMoving = false
+        homeIsDue = false; showsOverview = false; isMoving = false
         navigationNote = ""
         if source == .car { loadCarTrip() }
     }
@@ -161,6 +175,9 @@ final class DashModel {
         if config.climbFollowsTrip { now.climb = Climb() }
         saveTrip()
     }
+
+    /// Depuis Réglages.
+    func resetAllPeaks() { now.peaks = Peaks(); saveTrip() }
 
     /// Un toucher sur une info « min / max ».
     func resetPeaks(_ item: Complication) {
@@ -241,6 +258,17 @@ final class DashModel {
         next.turnStatus = route.status == .noDestination && !state.knowsNavigation ? "Rien reçu" : route.status.short
     }
 
+    /// Celle de cet iPhone, même en simulation ; inventée seulement là où elle n'existe pas.
+    private func updatePhone(_ next: inout Snapshot) {
+        let device = UIDevice.current
+        if !device.isBatteryMonitoringEnabled { device.isBatteryMonitoringEnabled = true }
+        if device.batteryLevel >= 0 {
+            next.phone = PhoneBattery(level: (Double(device.batteryLevel) * 100).rounded(), isPlugged: device.batteryState == .charging || device.batteryState == .full)
+        } else {
+            next.phone = source == .simulation ? Simulation.phone(at: simulationTime) : nil
+        }
+    }
+
     private func updatePlace(_ next: inout Snapshot) {
         if source == .simulation {
             next.place = Simulation.place(at: simulationTime)
@@ -271,6 +299,45 @@ final class DashModel {
         previewTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(8))
             if !Task.isCancelled { self?.isPreviewingAssist = false }
+        }
+    }
+
+    func addPicture(_ data: Data, name: String) async throws {
+        let id = try await pictures.add(data)
+        let clean = name.trimmingCharacters(in: .whitespaces)
+        config.theme.pictures.append(ThemePicture(id: id, name: clean.isEmpty ? "Image \(config.theme.pictures.count + 1)" : String(clean.prefix(24))))
+    }
+
+    func removePicture(_ id: UUID) {
+        config.theme.pictures.removeAll { $0.id == id }
+        pictures.remove(id)
+    }
+
+    /// Ce qui peut surgir avec le thème choisi.
+    var figures: [Figure] {
+        guard config.theme.theme == .custom else { return config.theme.cast.map(Figure.drawn) }
+        return config.theme.pictures.filter(\.isOn).compactMap { one in pictures.images[one.id].map { .picture(one, $0) } }
+    }
+
+    /// Montre toutes les animations, même en roulant.
+    func previewTheme() {
+        endEditing()
+        isPreviewingTheme = true
+        themePreviewTask?.cancel()
+        themePreviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.isPreviewingTheme = false }
+        }
+    }
+
+    /// Montre une météo choisie pendant 8 secondes, même sans position.
+    func previewWeather(_ value: Weather) {
+        endEditing()
+        shownWeather = value
+        weatherPreviewTask?.cancel()
+        weatherPreviewTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            if !Task.isCancelled { self?.shownWeather = nil }
         }
     }
 
@@ -335,6 +402,8 @@ final class DashModel {
         }
         updateTurn(&next)
         updatePlace(&next)
+        updatePhone(&next)
+        if count % 10 == 0 { weather.update(enabled: config.weather.isOn) }
         next.announced = announcer.update(next.turn, state, lead: config.turnLead.seconds)
         next.journey.update(state)
         next.trend.add(speed: state.speed, power: state.power, at: date)
@@ -465,9 +534,10 @@ final class DashModel {
 
     private func updatePage(changed: Bool) {
         guard !isEditing else { return }
-        if changed {
-            show(homePage, announce: false)
-        } else if !showsOverview, !pages.contains(page) {
+        if showsOverview {
+            // La ligne de vignettes ne doit pas bouger sous le doigt : le changement attend la fermeture.
+            if changed { homeIsDue = true }
+        } else if changed || !pages.contains(page) {
             show(homePage, announce: false)
         }
     }
@@ -515,8 +585,8 @@ final class DashModel {
 
     func closeOverview() {
         // La vue affichée vient d'être désactivée : sa voisine la remplace.
-        if !isEditing, !pages.contains(page) { skipsSlide = true; show(homePage, announce: false) }
-        showsOverview = false; undoStack = []; canUndo = false
+        if !isEditing, homeIsDue || !pages.contains(page) { skipsSlide = true; show(homePage, announce: false) }
+        homeIsDue = false; showsOverview = false; undoStack = []; canUndo = false
     }
 
     func setEnabled(_ isOn: Bool, _ target: Page) {
@@ -529,6 +599,8 @@ final class DashModel {
     func open(_ target: Page) {
         skipsSlide = page != target
         show(target, announce: false)
+        // Une vue choisie passe avant celle que l'app aurait affichée.
+        homeIsDue = false
         closeOverview()
     }
 
@@ -538,7 +610,7 @@ final class DashModel {
         // L'édition d'abord : une vue désactivée se modifie aussi.
         undoStack = []; canUndo = false
         beginEditing(target)
-        showsOverview = false
+        homeIsDue = false; showsOverview = false
     }
 
     func moveFace(_ id: UUID, to index: Int, joinsLast: Bool = false) {
@@ -586,6 +658,18 @@ final class DashModel {
         focused = false
         isEditing = true
         if let target { show(target, announce: false) }
+    }
+
+    /// Depuis la fenêtre d'édition, qui reste ouverte.
+    var isSimulating: Bool {
+        get { source == .simulation }
+        set {
+            guard newValue != isSimulating else { return }
+            let edited = page
+            saveTrip()
+            source = newValue ? .simulation : .car
+            beginEditing(edited)
+        }
     }
 
     func endEditing() {

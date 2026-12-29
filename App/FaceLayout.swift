@@ -220,7 +220,7 @@ struct FacePreview: View {
     private static let driving = sample(from: 0, to: 35)
     private static let charging = sample(from: 58, to: 82)
 
-    private static func sample(for face: Face, _ config: DashConfig) -> Snapshot {
+    static func sample(for face: Face, _ config: DashConfig) -> Snapshot {
         var s = face.center == .speed ? driving : charging
         s.config = config
         return s
@@ -245,6 +245,7 @@ struct FacePreview: View {
             s.history.append(s.state.power ?? 0)
             s.turn = Simulation.nextTurn(at: time); s.ahead = Simulation.ahead(at: time); s.tilt = Simulation.tilt(at: time)
             s.g = Simulation.g(at: time)
+            s.phone = Simulation.phone(at: time)
             s.place = Simulation.place(at: time); s.climb.add(s.place?.altitude)
             s.trip.add(speed: s.state.speed, power: s.state.power, at: date)
             s.peaks.add(s.state)

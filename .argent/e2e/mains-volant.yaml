@@ -10,8 +10,11 @@ steps:
   - scroll-to: { target: { text: { equals: "Animations" } }, direction: down }
   - wait: 900
   - tap: { text: { equals: "Animations" } }
+  - await: { visible: { text: { equals: "Aperçu des réglages" } } }
   - await: { visible: { text: { equals: "Première demande" } } }
   - await: { visible: { text: { equals: "Les mains se posent" }, checked: true } }
+  - scroll-to: { target: { text: { equals: "Volant plein écran" } }, direction: down }
+  - wait: 900
   - await: { visible: { text: { equals: "Volant plein écran" }, checked: false } }
   - scroll-to: { target: { text: { equals: "Voir la demande urgente pendant 8 secondes" } }, direction: down }
   - wait: 900

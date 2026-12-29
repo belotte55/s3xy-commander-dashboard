@@ -168,6 +168,8 @@ public struct RouteGuide: Sendable {
         let low = text.lowercased()
         if low.contains("rond-point"), let i = ordinals.firstIndex(where: { low.contains($0) }) {
             parts.append(i == 0 ? "1re sortie" : "\(i + 1)e sortie")
+        } else if low.contains("rond-point"), let r = low.range(of: #"\d+(?= ?(re|ère|er|e|è|ème|eme|nde?) sortie)"#, options: .regularExpression), let n = Int(low[r]) {
+            parts.append(n == 1 ? "1re sortie" : "\(n)e sortie")
         } else if let r = text.range(of: #"sortie \d+\w?"#, options: [.regularExpression, .caseInsensitive]) {
             parts.append("Sortie " + text[r].dropFirst(7))
         }

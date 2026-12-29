@@ -105,6 +105,7 @@ public extension Complication {
         case .turnDistance: return "Distance virage"
         case .arrivalTime: return "Heure d'arrivée"
         case .distanceLeft: return "Reste à faire"
+        case .phone: return "Batterie iPhone"
         case .blank: return "Vide"
         }
     }
@@ -114,8 +115,12 @@ public extension Complication {
         switch self {
         case .chargeTo80: return "\(snapshot.chargeTarget) % dans"
         case .chargeEnd: return "\(snapshot.chargeTarget) % à"
+        case .power:
+            guard let high = snapshot.powerMax else { return title }
+            return "Puiss. · max \(Reading.number(high))"
         // La distance seule ne dit pas quoi faire.
-        case .turnDistance: return snapshot.turn?.maneuver.title ?? title
+        case .turnDistance: return snapshot.turn?.title ?? title
+        case .phone: return snapshot.phone?.isPlugged == true ? "iPhone ⚡︎" : title
         default: return title
         }
     }
@@ -138,6 +143,7 @@ public extension Complication {
         case .compass: return "Cap"
         case .turnDistance: return "Virage"
         case .distanceLeft: return "Reste"
+        case .phone: return "iPhone"
         case .arrivalTime: return "Arrivée"
         case .cost: return "Coût"
         case .nextTurn: return "Virage"
@@ -149,7 +155,7 @@ public extension Complication {
         switch self {
         case .battery, .range, .regenMax, .auxVolts, .packVolts, .batteryDetail,
              .charge, .chargePower, .chargeTo80, .chargeAdded, .chargeCurve, .chargeEnd, .realRange, .peakPackVolts, .peakAuxVolts,
-             .cellBalance, .regenTrip, .regenLifetime, .fastCharge: return .energy
+             .cellBalance, .regenTrip, .regenLifetime, .fastCharge, .phone: return .energy
         case .pedal, .power, .powerCurve, .per100, .trend, .powerAvailable, .gforce, .peakPower, .peakSpeed, .peaks, .torqueSplit: return .power
         case .cells, .rearMotor, .frontMotor, .outside, .batteryPrep, .climate,
              .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .brakes, .coolant, .fan: return .temperature
@@ -221,6 +227,7 @@ public extension Complication {
             // Pleine au départ, vide à l'arrivée.
             if r.value != Reading.missing { r.fraction = snapshot.journey.fraction.map { 1 - $0 } }
             return r
+        case .phone: return Reading(snapshot.phone?.level, "%", scale: 0...100)
         case .clock, .car, .tilt, .nextTurn, .chargeEnd, .media, .climate, .lamps, .wipers, .peaks, .blank: return Reading(nil, "")
         case .peakPower, .peakSpeed, .peakRearMotor, .peakFrontMotor, .peakCells, .peakOutside, .peakPackVolts, .peakAuxVolts:
             return Reading(peak!.value(s), peak!.unit, digits: peak!.digits)

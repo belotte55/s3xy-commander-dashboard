@@ -105,6 +105,7 @@ public struct Snapshot: Sendable {
     public var gPeaks = GPeaks()
     public var peaks = Peaks()
     public var place: Place?
+    public var phone: PhoneBattery?
     /// Ce qu'affichent l'altitude et la boussole sans position.
     public var placeStatus = "Position…"
     public var climb = Climb()

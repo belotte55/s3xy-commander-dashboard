@@ -35,7 +35,7 @@ struct TurnView: View {
     }
 
     private func icon(_ turn: NextTurn, _ size: CGFloat) -> some View {
-        Image(systemName: turn.maneuver.symbol).font(.system(size: size * u, weight: .semibold))
+        TurnIcon(turn: turn, size: size)
             .foregroundStyle(look.color(.trip))
             .frame(width: size * 1.15 * u)
     }
@@ -65,7 +65,7 @@ struct TurnColumn: View {
     var body: some View {
         let u = look.u
         VStack(spacing: 8 * u) {
-            Image(systemName: turn.maneuver.symbol).font(.system(size: 84 * u, weight: .semibold))
+            TurnIcon(turn: turn, size: 84)
                 .foregroundStyle(look.color(.trip))
                 .frame(height: 104 * u)
             Text(turn.distanceText).font(.system(size: 42 * u, weight: .semibold)).monospacedDigit()
@@ -87,6 +87,40 @@ struct TurnColumn: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Prochain virage")
         .accessibilityValue("\(turn.maneuver.title), \(turn.distanceText), \(turn.road)")
+    }
+}
+
+/// Flèche de la manœuvre ; dans un rond-point, le numéro de la sortie est au milieu.
+struct TurnIcon: View {
+    @Environment(\.look) private var look
+    let turn: NextTurn
+    let size: CGFloat
+    var weight = Font.Weight.semibold
+
+    var body: some View {
+        if let exit = turn.exit {
+            // Plus grande que les flèches : le numéro doit se lire d'un coup d'œil.
+            let side = size * 1.25 * look.u
+            Canvas { context, _ in
+                let middle = CGPoint(x: side / 2, y: side / 2), r = side * 0.42, end = -115 * Double.pi / 180
+                // On tourne dans le sens d'un rond-point en France ; la pointe laisse le centre libre.
+                context.stroke(Path { $0.addArc(center: middle, radius: r, startAngle: .degrees(185), endAngle: .degrees(-108), clockwise: true) },
+                               with: .foreground, style: StrokeStyle(lineWidth: side * 0.1, lineCap: .round))
+                let tip = CGPoint(x: middle.x + r * cos(end), y: middle.y + r * sin(end))
+                let along = CGVector(dx: sin(end), dy: -cos(end)), across = CGVector(dx: cos(end), dy: sin(end))
+                context.fill(Path { path in
+                    path.move(to: CGPoint(x: tip.x + along.dx * side * 0.2, y: tip.y + along.dy * side * 0.2))
+                    for k in [-0.14, 0.14] {
+                        path.addLine(to: CGPoint(x: tip.x + across.dx * side * k - along.dx * side * 0.04, y: tip.y + across.dy * side * k - along.dy * side * 0.04))
+                    }
+                    path.closeSubpath()
+                }, with: .foreground)
+            }
+            .frame(width: side, height: side)
+            .overlay { Text("\(exit)").font(.system(size: side * 0.52, weight: .bold, design: .rounded)) }
+        } else {
+            Image(systemName: turn.maneuver.symbol).font(.system(size: size * look.u, weight: weight))
+        }
     }
 }
 

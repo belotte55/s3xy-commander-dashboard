@@ -22,7 +22,7 @@ struct CityGuide: View {
         let near = now.announced != nil, tint = look.color(.trip)
         return VStack(alignment: .leading, spacing: 9 * u) {
             HStack(spacing: 18 * u) {
-                Image(systemName: turn.maneuver.symbol).font(.system(size: 74 * u, weight: .semibold))
+                TurnIcon(turn: turn, size: 74)
                     .foregroundStyle(near ? look.background : tint)
                     .frame(width: 118 * u, height: 118 * u)
                     .background(near ? tint : look.tile, in: RoundedRectangle(cornerRadius: 28 * u, style: .continuous))
@@ -40,7 +40,7 @@ struct CityGuide: View {
             Bar(fraction: Complication.turnDistance.reading(now).fraction ?? 0, tint: tint)
             ForEach(Array(following(turn).enumerated()), id: \.offset) { _, next in
                 HStack(spacing: 10 * u) {
-                    Image(systemName: next.turn.maneuver.symbol).font(.system(size: 21 * u, weight: .semibold))
+                    TurnIcon(turn: next.turn, size: 21)
                         .foregroundStyle(look.muted).frame(width: 30 * u)
                     Text(next.turn.road.isEmpty ? next.turn.maneuver.title : next.turn.road).font(.system(size: 21 * u))
                         .foregroundStyle(look.text).lineLimit(1).minimumScaleFactor(0.7)

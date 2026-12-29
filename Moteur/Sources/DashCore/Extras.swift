@@ -93,6 +93,17 @@ public enum HandsOn: Equatable, Sendable {
     }
 }
 
+/// Batterie de l'iPhone qui affiche le tableau de bord.
+public struct PhoneBattery: Equatable, Sendable {
+    /// %
+    public var level: Double
+    /// Branché, que la charge soit en cours ou finie.
+    public var isPlugged: Bool
+    public init(level: Double, isPlugged: Bool) { self.level = level; self.isPlugged = isPlugged }
+
+    public var status: String { !isPlugged ? "Débranché" : level >= 100 ? "Chargé" : "En charge" }
+}
+
 /// Position mesurée par l'iPhone ; seuls l'altitude et le cap servent.
 public struct Place: Equatable, Sendable {
     /// m

@@ -132,7 +132,7 @@ struct TextCell: View {
 
     @ViewBuilder private var arrow: some View {
         if let turn = now.turn {
-            Image(systemName: turn.maneuver.symbol).font(.system(size: points * 0.75 * u, weight: .semibold)).foregroundStyle(look.color(.trip))
+            TurnIcon(turn: turn, size: points * 0.75).foregroundStyle(look.color(.trip))
         }
     }
 

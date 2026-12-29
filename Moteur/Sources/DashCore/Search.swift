@@ -50,6 +50,7 @@ public extension Complication {
         case .brakes: return "température disques"
         case .torqueSplit: return "avant arrière moteur transmission"
         case .coolant: return "température refroidissement"
+        case .phone: return "téléphone charge niveau pourcentage portable"
         case .altitude: return "GPS montagne hauteur"
         case .climb: return "GPS montagne altitude montée"
         case .compass: return "GPS cap nord direction"

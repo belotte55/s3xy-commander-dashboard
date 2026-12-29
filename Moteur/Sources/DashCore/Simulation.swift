@@ -98,6 +98,12 @@ public enum Simulation {
     }
 
     /// Altitude et cap inventés ; ils ne bougent que si la voiture roule.
+    /// Là où l'iPhone ne donne pas sa batterie, comme dans le simulateur. Branché pendant la recharge.
+    public static func phone(at time: Double) -> PhoneBattery {
+        let t = time.truncatingRemainder(dividingBy: cycle)
+        return PhoneBattery(level: 78, isPlugged: t > 68 && t < 88)
+    }
+
     public static func place(at time: Double) -> Place {
         let part = distance(from: 0, to: time.truncatingRemainder(dividingBy: cycle)) / lap * 2 * .pi
         return Place(altitude: 640 + 45 * sin(part), heading: 300 + 40 * sin(part))

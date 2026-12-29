@@ -1045,4 +1045,92 @@ final class DashCoreTests: XCTestCase {
         c.handsFirst = HandsEffect([]); XCTAssertNil(c.hands(.warning))
         for pace in Bento.Step.allCases { XCTAssertLessThan(HandsEffect([.edges], pace: pace).beats, 2.5) }
     }
+
+    func testTheme() throws {
+        var c = DashConfig()
+        XCTAssertEqual(c.theme.theme, .none); XCTAssertTrue(c.theme.cast.isEmpty)
+        c.theme.theme = .elements; c.theme[.drop] = false; c.theme.driving = .hidden; c.theme.size = .large
+        XCTAssertEqual(c.theme.cast, [.ember, .moss])
+        XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)).theme, c.theme)
+        c.theme[.drop] = true; XCTAssertEqual(c.theme.cast, Theme.elements.cast)
+        // Un thème inconnu, venu d'une version plus récente, ne fait pas perdre le reste.
+        let odd = DashConfig.decode(Data(#"{"theme":{"theme":"futur","pace":"large"},"chargeTarget":90}"#.utf8))
+        XCTAssertEqual(odd.theme.theme, .none); XCTAssertEqual(odd.theme.pace, .large); XCTAssertEqual(odd.chargeTarget, 90)
+        XCTAssertEqual(Set(Theme.allCases.flatMap(\.cast)).count, ThemeCharacter.allCases.count, "chacun a un seul thème")
+    }
+
+    func testCustomTheme() throws {
+        var c = DashConfig()
+        c.theme.theme = .custom
+        XCTAssertEqual(c.theme.effects, .none, "aucun effet tant qu'il n'est pas choisi")
+        c.theme.borrowed = .ink
+        XCTAssertEqual(c.theme.effects, .ink)
+        c.theme.borrowed = .custom
+        XCTAssertEqual(c.theme.effects, .none)
+        var one = ThemePicture(id: UUID(), name: "Robot")
+        one.gesture = .spin; one.size = .small; one.isMirrored = true
+        c.theme.pictures = [one, ThemePicture(id: UUID(), name: "Fusée")]
+        XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)).theme, c.theme)
+        // Un geste inconnu, venu d'une version plus récente, ne fait pas perdre l'image.
+        let odd = DashConfig.decode(Data(#"{"theme":{"theme":"custom","pictures":[{"id":"AAAAAAAA-0000-4000-8000-000000000001","name":"Robot","gesture":"futur"}]}}"#.utf8))
+        XCTAssertEqual(odd.theme.pictures.map(\.name), ["Robot"]); XCTAssertEqual(odd.theme.pictures.first?.gesture, .hop)
+        c.theme.theme = .storm; c.theme.showsEffects = false
+        XCTAssertEqual(c.theme.effects, .none)
+    }
+
+    func testRoundaboutExit() {
+        XCTAssertEqual(NextTurn(.roundabout, distance: 80, road: "2e sortie · D 91").exit, 2)
+        XCTAssertEqual(NextTurn(.roundabout, distance: 80, road: "1re sortie").title, "1re sortie")
+        XCTAssertNil(NextTurn(.roundabout, distance: 80, road: "Avenue Foch").exit)
+        XCTAssertEqual(NextTurn(.roundabout, distance: 80, road: "").title, "Rond-point")
+        XCTAssertNil(NextTurn(.slightRight, distance: 80, road: "Sortie 14").exit)
+        for text in ["prenez la 3e sortie", "prenez la 3ème sortie", "prenez la troisième sortie"] {
+            XCTAssertEqual(RouteGuide.road("Au rond-point, \(text) sur D 5"), "3e sortie · D 5", text)
+        }
+        var now = Snapshot()
+        now.turn = NextTurn(.roundabout, distance: 80, road: "2e sortie")
+        XCTAssertEqual(Complication.turnDistance.title(now), "2e sortie")
+    }
+
+    func testPhoneBattery() {
+        var now = Snapshot()
+        XCTAssertEqual(Complication.phone.reading(now).value, Reading.missing)
+        now.phone = PhoneBattery(level: 15, isPlugged: false)
+        XCTAssertEqual(Complication.phone.reading(now).value, "15")
+        XCTAssertEqual(Complication.phone.title(now), "Batterie iPhone"); XCTAssertEqual(now.phone?.status, "Débranché")
+        XCTAssertEqual(now.level(.phone), .normal)
+        now.config.alerts.append(AlertRule(.phone, 20))
+        XCTAssertEqual(now.level(.phone), .warning); XCTAssertEqual(now.level(.battery), .normal)
+        now.phone = PhoneBattery(level: 60, isPlugged: true)
+        XCTAssertEqual(Complication.phone.title(now), "iPhone ⚡︎"); XCTAssertEqual(now.level(.phone), .normal)
+        XCTAssertEqual(PhoneBattery(level: 100, isPlugged: true).status, "Chargé")
+        for size in [ComplicationSize.small, .wide, .large, .text, .corner] { XCTAssertTrue(Complication.fitting(size).contains(.phone)) }
+    }
+
+    func testPowerMax() throws {
+        var now = Snapshot(), s = CarState()
+        XCTAssertEqual(Complication.power.title(now), "Puissance")
+        s.power = 135; now.peaks.add(s); s.power = 20; now.peaks.add(s)
+        XCTAssertEqual(now.powerMax, 135); XCTAssertEqual(Complication.power.title(now), "Puiss. · max 135")
+        now.config.showsPowerMax = false
+        XCTAssertNil(now.powerMax)
+        XCTAssertFalse(DashConfig.decode(try JSONEncoder().encode(now.config)).showsPowerMax)
+    }
+
+    func testWeather() throws {
+        XCTAssertEqual(Weather(code: 0, isDay: false, wind: 5)?.title, "Nuit claire")
+        XCTAssertEqual(Weather(code: 82, isDay: true, wind: 55)?.title, "Pluie, vent fort")
+        XCTAssertNil(Weather(code: 12, isDay: true, wind: 0), "code inconnu")
+        let json = Data(#"{"latitude":48.9,"current":{"time":"2026-12-28T21:15","weather_code":73,"is_day":0,"wind_speed_10m":8.6}}"#.utf8)
+        XCTAssertEqual(Weather(json: json), Weather(.snow, amount: 0.7, isDay: false, wind: 8.6))
+        XCTAssertNil(Weather(json: Data("erreur".utf8)))
+        // Seule une position arrondie part.
+        XCTAssertEqual(Weather.request(GeoPoint(45.7643, 4.8357)).absoluteString,
+                       "https://api.open-meteo.com/v1/forecast?latitude=45.8&longitude=4.8&current=weather_code,is_day,wind_speed_10m")
+        var c = DashConfig()
+        XCTAssertFalse(c.weather.isOn, "jamais sans accord")
+        c.weather.isOn = true; c.weather[.rain] = false
+        XCTAssertEqual(c.weather.effects(Weather(.rain, wind: 60)), [.wind])
+        XCTAssertEqual(DashConfig.decode(try JSONEncoder().encode(c)).weather, c.weather)
+    }
 }

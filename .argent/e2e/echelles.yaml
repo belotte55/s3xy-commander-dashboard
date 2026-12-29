@@ -13,8 +13,8 @@ steps:
   - wait: 500
   - swipe: { from: { x: 0.2, y: 0.9 }, to: { x: 0.2, y: 0.15 }, duration: 160 }
   - wait: 500
-  - swipe: { from: { x: 0.2, y: 0.9 }, to: { x: 0.2, y: 0.15 }, duration: 400, momentum: false }
-  - await: { visible: { text: "Échelles à confirmer" } }
+  - scroll-to: { target: { text: "Freins" }, direction: down }
+  - wait: 900
   - tap: { text: "Freins" }
   - await: { visible: { text: { equals: "× 2" } } }
   - wait: 1500

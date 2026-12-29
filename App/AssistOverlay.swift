@@ -27,24 +27,29 @@ struct AssistOverlay: View {
 /// Mélange un dessin à la vue. Sur fond noir le texte blanc reste blanc, sur fond blanc le texte noir reste noir.
 struct Blended<Content: View>: View {
     @Environment(\.look) private var look
-    let model: DashModel
+    /// `nil` pour un aperçu classique : pas de panneau, pas d'alerte d'angle mort.
+    let model: DashModel?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         if let panel { split(panel) } else { drawing() }
     }
 
-    private func drawing(inverted: Bool = false) -> some View {
+    /// Les masques viennent avant le mélange : posés après, ils l'isoleraient de la vue et le texte serait teinté.
+    private func drawing(inverted: Bool = false, in zone: CGRect? = nil) -> some View {
         var inner = look
         if inverted { inner.dark.toggle() }
         return content()
             .environment(\.look, inner)
+            .modifier(BlindSpotGap(model: model))
+            .mask { if let zone { Path(zone) } else { Rectangle().padding(-40 * look.u) } }
             .compositingGroup()
             .blendMode(inner.dark ? .screen : .multiply)
     }
 
     /// Panneau plein de Duo : son texte est inversé, le mélange aussi.
     private var panel: CGRect? {
+        guard let model else { return nil }
         let face = model.face
         guard face.style == .duo, !face.options.isSoft else { return nil }
         return StyleLayout(face, focused: model.focused, turnRight: model.config.turnPlace == .right).panel
@@ -56,8 +61,8 @@ struct Blended<Content: View>: View {
         let zone = CGRect(x: (right ? panel.minX : -40) * u, y: -40 * u, width: (panel.width + 40) * u, height: 543 * u)
         let rest = CGRect(x: (right ? -40 : panel.maxX) * u, y: -40 * u, width: (1040 - panel.width) * u, height: 543 * u)
         return ZStack {
-            drawing().mask { Path(rest) }
-            drawing(inverted: true).mask { Path(zone) }
+            drawing(in: rest)
+            drawing(inverted: true, in: zone)
         }
     }
 }
@@ -65,15 +70,15 @@ struct Blended<Content: View>: View {
 /// L'alerte d'angle mort garde son bord pour elle.
 struct BlindSpotGap: ViewModifier {
     @Environment(\.look) private var look
-    let model: DashModel
+    let model: DashModel?
 
     func body(content: Content) -> some View {
-        let state = model.now.state, isOn = model.config.showsBlindSpot
+        let isOn = model?.config.showsBlindSpot == true, left = isOn && model?.now.state.blindLeft == true, right = isOn && model?.now.state.blindRight == true
         content.mask {
             HStack(spacing: 0) {
-                Color.black.opacity(isOn && state.blindLeft ? 0 : 1).frame(width: 150 * look.u)
+                Color.black.opacity(left ? 0 : 1).frame(width: 150 * look.u)
                 Color.black
-                Color.black.opacity(isOn && state.blindRight ? 0 : 1).frame(width: 150 * look.u)
+                Color.black.opacity(right ? 0 : 1).frame(width: 150 * look.u)
             }
             .padding(-40 * look.u)
         }
@@ -116,7 +121,6 @@ private struct AssistDrawing: View {
                 }
             }
         }
-        .modifier(BlindSpotGap(model: model))
     }
 
     // MARK: - Contour

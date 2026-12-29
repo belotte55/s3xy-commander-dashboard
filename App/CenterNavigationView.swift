@@ -39,7 +39,7 @@ struct CenterNavigationView: View {
         let s = u * scale, turn = now.turn
         return VStack(spacing: 0) {
             if let turn {
-                Image(systemName: turn.maneuver.symbol).font(.system(size: 50 * s, weight: .semibold))
+                TurnIcon(turn: turn, size: 50 * s / u)
                     .foregroundStyle(look.onColor ? look.text : look.color(.trip))
                     .frame(height: 62 * s)
                 Text(turn.distanceText).font(.system(size: 38 * s, weight: .semibold)).monospacedDigit()
@@ -59,7 +59,7 @@ struct CenterNavigationView: View {
     }
 
     private func next(_ turn: NextTurn) -> some View {
-        let icon = Image(systemName: turn.maneuver.symbol).font(.system(size: 22 * u, weight: .semibold)).foregroundStyle(look.text)
+        let icon = TurnIcon(turn: turn, size: 22).foregroundStyle(look.text)
         return Group {
             if options.showsSpeed {
                 VStack(spacing: 1 * u) { Caption("Puis"); icon.frame(height: 28 * u) }

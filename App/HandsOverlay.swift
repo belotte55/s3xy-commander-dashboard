@@ -10,7 +10,7 @@ struct HandsOverlay: View {
         let level = model.isEditing || model.showsOverview ? .normal : model.hands
         ZStack {
             if let effect = model.config.hands(level), let color = look.color(level) {
-                HandsDrawing(model: model, effect: effect, color: color, isUrgent: level == .critical)
+                HandsDrawing(model: model, face: model.face, config: model.config, isFocused: model.focused, effect: effect, color: color, isUrgent: level == .critical)
                     .id(level)
                     .transition(.opacity)
             }
@@ -25,15 +25,18 @@ struct HandsOverlay: View {
 private struct HandsDrawing: View {
     @Environment(\.look) private var look
     @Environment(\.accessibilityReduceMotion) private var isStill
-    let model: DashModel
+    /// `nil` dans l'aperçu des réglages.
+    let model: DashModel?
+    let face: Face
+    let config: DashConfig
+    var isFocused = false
     let effect: HandsEffect
     let color: Color
     let isUrgent: Bool
     @State private var start = Date()
 
     private var u: CGFloat { look.u }
-    private var face: Face { model.face }
-    private var text: String { model.handsOnAlert?.text ?? "Pose les mains sur le volant" }
+    private var text: String { model?.handsOnAlert?.text ?? "Pose les mains sur le volant" }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 30, paused: isStill)) { time in
@@ -44,11 +47,10 @@ private struct HandsDrawing: View {
                 } else {
                     if effect.draws(.edges) || effect.draws(.wave) || effect.draws(.contour) {
                         Blended(model: model) { HandsPaint(effect: effect, isUrgent: isUrgent, beat: beat, isStill: isStill) }
-                            .modifier(BlindSpotGap(model: model))
                     }
                     if effect.draws(.hands) { card(beat) }
                     // Le bandeau orange ou rouge se lirait mal sur sa propre couleur.
-                    if model.config.handsOnBanner, effect.draws(.edges) || effect.draws(.wave) { message }
+                    if config.handsOnBanner, effect.draws(.edges) || effect.draws(.wave) { message }
                 }
             }
             .frame(width: Look.size.width * u, height: Look.size.height * u)
@@ -68,8 +70,8 @@ private struct HandsDrawing: View {
     private var cardX: CGFloat { speedX > 560 ? 158 : 842 }
 
     private var speedX: CGFloat {
-        if model.focused { return 500 }
-        if face.style.isFree { return StyleLayout(face, focused: false, turnRight: model.config.turnPlace == .right).center.midX }
+        if isFocused { return 500 }
+        if face.style.isFree { return StyleLayout(face, focused: false, turnRight: config.turnPlace == .right).center.midX }
         return face.style == .bento ? BentoLayout(face, showsStrip: true).center.midX : FaceLayout.center.x
     }
 
@@ -86,9 +88,9 @@ private struct HandsDrawing: View {
     // MARK: - Message
 
     private var messageAt: CGPoint {
-        if model.focused { return CGPoint(x: 500, y: 438) }
+        if isFocused { return CGPoint(x: 500, y: 438) }
         if face.style.isFree {
-            let footer = StyleLayout(face, focused: false, turnRight: model.config.turnPlace == .right).footer
+            let footer = StyleLayout(face, focused: false, turnRight: config.turnPlace == .right).footer
             return CGPoint(x: footer.x, y: footer.y)
         }
         if face.style == .bento, let strip = BentoLayout(face, showsStrip: true).strip { return CGPoint(x: strip.midX, y: strip.midY) }
@@ -108,7 +110,7 @@ private struct HandsDrawing: View {
     // MARK: - Plein écran
 
     private func full(_ beat: Double) -> some View {
-        let state = model.now.state, pulse = 0.5 + 0.5 * cos(beat * 2 * .pi), ink = look.background
+        let state = (model?.now ?? FacePreview.sample(for: face, config)).state, pulse = 0.5 + 0.5 * cos(beat * 2 * .pi), ink = look.background
         return ZStack {
             // Débords compris, sans agrandir la zone qui sert de repère au reste.
             Group {
@@ -133,7 +135,7 @@ private struct HandsDrawing: View {
             .foregroundStyle(ink)
             .frame(width: 190 * u)
             .position(x: 180 * u, y: 104 * u)
-            if model.config.showsSpeedLimit, let limit = state.speedLimit {
+            if config.showsSpeedLimit, let limit = state.speedLimit {
                 LimitSign(limit: limit).environment(\.look, scaled(1.5)).position(x: 820 * u, y: 92 * u)
             }
         }
@@ -254,6 +256,7 @@ private struct Wheel: View {
 struct HandsSettings: View {
     @Bindable var model: DashModel
     let close: () -> Void
+    @State private var level = Level.warning
 
     var body: some View {
         Form {
@@ -263,6 +266,11 @@ struct HandsSettings: View {
                 Text("Le premier niveau est orange, le second rouge. « Volant plein écran » remplace les autres choix ; la vitesse et l'angle mort restent visibles. En cas de dépassement, « Chiffres en alerte » garde la couleur du dépassement. L'écran de la voiture reste la référence.")
             }
         }
+        // Reste en haut quand la page défile : chaque choix se voit aussitôt.
+        .safeAreaInset(edge: .top, spacing: 0) { HandsPreview(config: model.config, level: $level) }
+        // L'aperçu suit la demande qu'on est en train de régler.
+        .onChange(of: model.config.handsFirst) { level = .warning }
+        .onChange(of: model.config.handsUrgent) { level = .critical }
         .navigationTitle("Mains sur le volant")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -284,5 +292,55 @@ struct HandsSettings: View {
 
     private func step(_ title: String, _ names: [String], _ value: Binding<Bento.Step>) -> some View {
         Picker(title, selection: value) { ForEach(Bento.Step.allCases) { Text(Bento.Step.title(names)($0)).tag($0) } }
+    }
+}
+
+/// Vue classique miniature, avec l'animation réglée.
+private struct HandsPreview: View {
+    @Environment(\.colorScheme) private var scheme
+    let config: DashConfig
+    @Binding var level: Level
+
+    private static let width: CGFloat = 330
+
+    private var face: Face {
+        var face = config.faces.first { $0.style == .classic } ?? .daily
+        face.center = .speed
+        return face
+    }
+
+    var body: some View {
+        let look = Look(u: Self.width / Look.size.width, dark: scheme == .dark, mode: config.colorMode, accent: config.accent)
+        let effect = config.hands(level), shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        HStack(spacing: 20) {
+            ZStack {
+                FacePreview(face: face, config: config, width: Self.width)
+                    .environment(\.handsBeat, effect.flatMap { $0.draws(.digits) ? HandsBeat(level: level, beats: $0.beats) : nil })
+                if let effect, let color = look.color(level) {
+                    HandsDrawing(model: nil, face: face, config: config, effect: effect, color: color, isUrgent: level == .critical).id(level)
+                }
+                if config.handsOnBanner, let color = look.color(level), ![.edges, .wave, .full].contains(where: { effect?.draws($0) == true }) {
+                    BentoMessage(text: "Pose les mains sur le volant", color: color).frame(width: 400 * look.u)
+                        .background(look.background)
+                        .position(x: 500 * look.u, y: 422 * look.u)
+                }
+            }
+            .environment(\.look, look)
+            .frame(width: Self.width, height: Look.size.height * look.u)
+            .compositingGroup()
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(look.line, lineWidth: 1) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Aperçu des réglages")
+            Picker("Demande à montrer", selection: $level) {
+                Text("Première").tag(Level.warning)
+                Text("Urgente").tag(Level.critical)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 240)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
     }
 }

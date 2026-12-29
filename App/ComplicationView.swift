@@ -64,16 +64,17 @@ struct ComplicationView: View {
                 }
                 VStack(spacing: 0) {
                     if let turn = now.turn {
-                        Image(systemName: turn.maneuver.symbol).font(.system(size: 16 * u, weight: .bold)).foregroundStyle(tint)
+                        TurnIcon(turn: turn, size: 16, weight: .bold).foregroundStyle(tint)
                             .frame(height: 18 * u)
                     }
-                    Text(reading.value).font(.system(size: 19 * u, weight: .medium)).monospacedDigit().foregroundStyle(look.text)
+                    // Sous l'anneau, la sortie prend la place de l'unité.
+                    Text(now.turn?.exit == nil ? reading.value : "\(reading.value) \(reading.unit)").font(.system(size: 19 * u, weight: .medium)).monospacedDigit().foregroundStyle(look.text)
                         .lineLimit(1).minimumScaleFactor(0.6).frame(width: 42 * u)
                 }
                 .offset(y: -2 * u)
             }
             .frame(width: 56 * u, height: 56 * u)
-            Caption(now.turn == nil ? item.shortTitle : reading.unit == "m" ? "mètres" : "km")
+            Caption(now.turn == nil ? item.shortTitle : now.turn?.exit != nil ? now.turn!.title : reading.unit == "m" ? "mètres" : "km")
         }
         .accessibilityLabel(item.title)
     }
@@ -95,6 +96,11 @@ struct ComplicationView: View {
                     .frame(width: 44 * u)
             }
             .frame(width: 56 * u, height: 56 * u)
+            .overlay(alignment: .bottom) {
+                if item == .phone, now.phone?.isPlugged == true {
+                    Image(systemName: "bolt.fill").font(.system(size: 13 * u)).foregroundStyle(tint)
+                }
+            }
             Caption(item.shortTitle)
         }
     }
@@ -120,13 +126,14 @@ struct ComplicationView: View {
                 }
             }
         case .power:
-            VStack(alignment: .leading, spacing: 4 * u) {
+            VStack(alignment: .leading, spacing: (now.powerMax == nil ? 4 : 0) * u) {
                 Caption(item.title)
                 HStack(spacing: 6 * u) {
                     ValueText(reading: reading, size: 24).frame(width: 64 * u, alignment: .leading)
                     PowerCurve(values: history)
                 }
-                .frame(height: 40 * u)
+                .frame(height: (now.powerMax == nil ? 40 : 33) * u)
+                if let high = now.powerMax { Caption("Max \(Reading.number(high)) kW") }
             }
         case .tilt:
             TiltView(now: now).frame(maxWidth: .infinity, alignment: .leading)
@@ -171,6 +178,13 @@ struct ComplicationView: View {
         case .autopilot: words(state.autopilotTitle, 22, nil) { FollowBars(distance: state.followDistance, tint: tint) }
         case .brakes: block { Caption("Av. \(axle(now.brakes?.frontLeft, now.brakes?.frontRight)) · arr. \(axle(now.brakes?.rearLeft, now.brakes?.rearRight))") }
         case .torqueSplit: TorqueView(now: now, tint: tint)
+        case .phone:
+            VStack(alignment: .leading, spacing: 4 * u) {
+                Caption(item.title)
+                ValueText(reading: reading, size: 24, level: level)
+                Caption(now.phone?.status ?? "Rien reçu")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         case .coolant: block { Caption("Visée : \(degrees(now.coolantTarget))") }
         case .fastCharge:
             VStack(alignment: .leading, spacing: 5 * u) {
@@ -242,7 +256,7 @@ struct ComplicationView: View {
                 Caption(now.turn == nil ? now.turnStatus : item.title(now))
                 HStack(spacing: 7 * u) {
                     if let turn = now.turn {
-                        Image(systemName: turn.maneuver.symbol).font(.system(size: 22 * u, weight: .semibold)).foregroundStyle(tint)
+                        TurnIcon(turn: turn, size: 22).foregroundStyle(tint)
                     }
                     ValueText(reading: reading, size: 28)
                 }
@@ -464,6 +478,11 @@ struct ComplicationView: View {
                 row("Visée", now.coolantTarget.map { "\(Reading.number($0))°" })
                 row("Moteurs", now.coolantMotor.map { "\(Reading.number($0))°" })
                 row("Cellules", state.cellTemp.map { "\(Reading.number($0))°" })
+            case .phone:
+                ValueText(reading: reading, size: 32, level: level)
+                Bar(fraction: reading.fraction ?? 0, tint: tint)
+                Spacer(minLength: 0)
+                Caption(now.phone?.status ?? "Rien reçu")
             case .fastCharge:
                 ValueText(reading: Complication.chargePower.reading(now), size: 30)
                 Spacer(minLength: 0)
@@ -532,6 +551,7 @@ struct ComplicationView: View {
             case .powerCurve:
                 ValueText(reading: reading, size: 30)
                 PowerCurve(values: history)
+                if let high = now.powerMax { row("Max", "\(Reading.number(high)) kW") }
                 Caption("20 secondes")
             default:
                 CarOutline(state: state).frame(maxWidth: .infinity, maxHeight: .infinity)

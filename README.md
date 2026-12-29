@@ -21,8 +21,10 @@ It reads live data from an Enhauto S3XY Commander over Bluetooth, and never send
 
 - **Seven view styles**: Classic, Bento, Halo, Ribbon, Poster, Duo and City, each with its own options.
 - **Driver-assist animation**: a glowing outline, a road and lane lines over any view while cruise control or Autopilot is active, plus speed digits in color, neon, liquid or shine, with flames, sparks, waves, a speed trail and more. Mix them freely and set color, strength, width and speed.
+- **Themes**: original little characters that pop out from behind the tiles at random, plus matching effects. Four themes, with size, frequency and a calmer mode while driving. A fifth theme uses your own transparent PNGs, picked from Photos or Files and kept on the iPhone.
+- **Live weather effects** (off by default): rain, snow, fog, storms, sun or stars over any view. The app sends a location rounded to about 10 km to [Open-Meteo](https://open-meteo.com/), at most every 15 minutes.
 - **Hands-on-wheel alert**: six animations, from pulsing edges to a full-screen steering wheel, chosen separately for the first request and the urgent one.
-- **Complications, like on an Apple Watch**: pick what goes where, in round, wide, large or text form. The picker has a search field, and the Classic view has a slot in each top corner.
+- **Complications, like on an Apple Watch**: pick what goes where, in round, wide, large or text form. The picker has a search field, and the Classic view has a slot in each top corner. Besides car data, you can show the iPhone's own battery.
 - **Navigation in the center**: next turn, distance and street, with the speed and the limit right below.
 - **As many views as you like**: swipe between them, or swipe up to reorder, duplicate, disable or delete them.
 - **Automatic screens** for parking and charging.
@@ -67,6 +69,7 @@ The code that can trigger actions was **removed** from the bundled Bluetooth lib
 
 - No account, no analytics, no server.
 - Turn arrows are off by default. If you enable them, your position and destination are sent to Apple Maps.
+- Weather effects are off by default. If you enable them, a location rounded to about 10 km is sent to Open-Meteo.
 - Altitude and compass readings stay on the iPhone.
 
 ## Project status

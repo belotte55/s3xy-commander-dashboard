@@ -6,7 +6,7 @@ import DashCore
 struct DashboardView: View {
     let model: DashModel
     @State private var slot: SlotRef?
-    @State private var showSettings = false
+    @State private var settings: SettingsStart?
     @State private var gallery: GalleryPurpose?
 
     /// Point fixe du zoom entre l'écran entier et la vignette du milieu.
@@ -19,7 +19,7 @@ struct DashboardView: View {
         ZStack {
             BlindSpots(model: model)
             PageDeck(model: model) { page, isCurrent in
-                DashboardCanvas(model: model, page: page, isCurrent: isCurrent, slot: $slot, showSettings: $showSettings, gallery: $gallery)
+                DashboardCanvas(model: model, page: page, isCurrent: isCurrent, slot: $slot, settings: $settings, gallery: $gallery)
                     .modifier(AssistGlowReader(model: model))
             }
             // La vue rétrécit jusqu'à la taille de sa vignette, et inversement.
@@ -28,6 +28,8 @@ struct DashboardView: View {
             .allowsHitTesting(!model.showsOverview)
             .accessibilityHidden(model.showsOverview)
             .accessibilityAction(named: "Toutes les vues") { model.openOverview() }
+            WeatherOverlay(model: model)
+            ThemeOverlay(model: model)
             AssistOverlay(model: model)
             HandsOverlay(model: model)
             if model.showsOverview {
@@ -39,11 +41,11 @@ struct DashboardView: View {
             .animation(.spring(duration: 0.35, bounce: 0), value: model.showsOverview)
             .onChange(of: model.showsOverview) { _, shown in if !shown { gallery = nil } }
             .sheet(item: $slot) { PickerView(model: model, slot: $0) }
-            .sheet(isPresented: $showSettings) { SettingsView(model: model) }
+            .sheet(item: $settings) { SettingsSheet(model: model, start: $0) }
             .sheet(item: $gallery) { FaceGallery(model: model, purpose: $0) }
             .onChange(of: model.isEditing) { _, editing in
                 // La voiture a démarré : tout se referme.
-                if !editing { slot = nil; showSettings = false; gallery = nil }
+                if !editing { slot = nil; settings = nil; gallery = nil }
             }
     }
 }
@@ -55,7 +57,7 @@ private struct DashboardCanvas: View {
     let page: Page
     let isCurrent: Bool
     @Binding var slot: SlotRef?
-    @Binding var showSettings: Bool
+    @Binding var settings: SettingsStart?
     @Binding var gallery: GalleryPurpose?
     @State private var drag: Drag?
 
@@ -126,7 +128,7 @@ private struct DashboardCanvas: View {
             if model.isEditing {
                 ZStack {
                     Circle().stroke(look.line, lineWidth: 2 * u)
-                    EditPanel(model: model, openGallery: { gallery = $0 }) { showSettings = true }.equatable()
+                    EditPanel(model: model, openGallery: { gallery = $0 }) { settings = $0 }.equatable()
                 }
                 .frame(width: 308 * u, height: 308 * u)
             } else {
@@ -158,7 +160,7 @@ private struct DashboardCanvas: View {
                         item: face.center(model.now),
                         showsContent: model.isLive, isEditing: model.isEditing, hidesGauge: freeTurn != nil)
             if model.isEditing {
-                EditPanel(model: model, openGallery: { gallery = $0 }) { showSettings = true }.equatable()
+                EditPanel(model: model, openGallery: { gallery = $0 }) { settings = $0 }.equatable()
                     .position(x: layout.edit.x * u, y: layout.edit.y * u)
             } else {
                 Color.clear.contentShape(Rectangle())
@@ -206,7 +208,7 @@ private struct DashboardCanvas: View {
         return ZStack {
             if !model.focused { BentoBackground(face: face) }
             if model.isEditing {
-                EditPanel(model: model, openGallery: { gallery = $0 }) { showSettings = true }.equatable()
+                EditPanel(model: model, openGallery: { gallery = $0 }) { settings = $0 }.equatable()
                     // Sous le bouton « Annuler ».
                     .offset(y: (187 - rect.height / 2) * u)
             } else {

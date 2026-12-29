@@ -29,6 +29,15 @@ public struct NextTurn: Equatable, Sendable {
         self.maneuver = maneuver; self.distance = distance; self.road = road
     }
 
+    /// Numéro de la sortie à prendre dans un rond-point.
+    public var exit: Int? {
+        guard maneuver == .roundabout, let r = road.range(of: #"^\d+(?=(re|e) sortie)"#, options: .regularExpression) else { return nil }
+        return Int(road[r])
+    }
+
+    /// « 2e sortie » dans un rond-point, sinon le nom de la manœuvre.
+    public var title: String { exit.map { $0 == 1 ? "1re sortie" : "\($0)e sortie" } ?? maneuver.title }
+
     /// Assez proche pour être annoncée : 30 s de route par défaut, 300 m au minimum.
     public func isNear(speed: Double?, lead: Double = 30) -> Bool { distance <= max(300, (speed ?? 0) / 3.6 * lead) }
 

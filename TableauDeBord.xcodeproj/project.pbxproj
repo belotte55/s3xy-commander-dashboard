@@ -166,7 +166,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Tableau de bord";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pour lire les données de la voiture depuis le S3XY Commander.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pour l'altitude et la boussole, et pour calculer les virages jusqu'à la destination de la voiture avec Plans.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pour l'altitude et la boussole, et pour calculer les virages jusqu'à la destination de la voiture avec Plans. Pour les effets de météo, si tu les actives, une position arrondie à une dizaine de kilomètres est envoyée à Open-Meteo.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;
@@ -198,7 +198,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "Tableau de bord";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Pour lire les données de la voiture depuis le S3XY Commander.";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pour l'altitude et la boussole, et pour calculer les virages jusqu'à la destination de la voiture avec Plans.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Pour l'altitude et la boussole, et pour calculer les virages jusqu'à la destination de la voiture avec Plans. Pour les effets de météo, si tu les actives, une position arrondie à une dizaine de kilomètres est envoyée à Open-Meteo.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UIRequiresFullScreen = YES;

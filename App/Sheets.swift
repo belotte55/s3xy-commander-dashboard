@@ -95,6 +95,29 @@ private struct PickerGrid: View {
 
 /// Ne lit aucune donnée en direct dans son propre corps : ses menus seraient reconstruits dix fois par seconde
 /// et iOS 26 ignorerait les choix. Les valeurs qui bougent sont dans `LiveRow`.
+/// Page sur laquelle s'ouvrent les réglages.
+enum SettingsStart: Identifiable {
+    case all, theme
+    var id: Self { self }
+}
+
+struct SettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let model: DashModel
+    let start: SettingsStart
+
+    var body: some View {
+        switch start {
+        case .all: SettingsView(model: model)
+        case .theme:
+            NavigationStack {
+                ThemeSettings(model: model) { dismiss() }
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } } }
+            }
+        }
+    }
+}
+
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -107,6 +130,8 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { HistoryView(model: model) } label: { Label("Historique", systemImage: "list.bullet.rectangle") }
                     NavigationLink { AssistSettings(model: model) { dismiss() } } label: { Label("Régulateur et conduite auto", systemImage: "steeringwheel") }
+                    NavigationLink { ThemeSettings(model: model) { dismiss() } } label: { Label("Thème", systemImage: "wand.and.stars") }
+                    NavigationLink { WeatherSettings(model: model) { dismiss() } } label: { Label("Météo", systemImage: "cloud.sun.rain") }
                     NavigationLink { AlertsView(model: model) } label: { Label("Alertes", systemImage: "bell") }
                     NavigationLink { BackupView(model: model) } label: { Label("Sauvegarde", systemImage: "icloud") }
                 }
@@ -247,6 +272,8 @@ struct SettingsView: View {
                         Text("Simulation").tag(Source?.some(.simulation))
                     }
                     Toggle("Remettre les min/max à zéro avec le trajet", isOn: $model.config.peaksFollowTrip)
+                    Toggle("Montrer le max sur « Puissance »", isOn: $model.config.showsPowerMax)
+                    Button("Remettre les min/max à zéro") { model.resetAllPeaks() }
                     Button("Remettre le trajet à zéro") { model.resetTrip() }
                 } header: { Text("Source") } footer: {
                     Text("L'app lit les données du Commander et n'envoie aucune commande à la voiture.")
